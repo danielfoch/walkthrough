@@ -87,6 +87,7 @@ src/
     signin/                     magic-link sign-in
     dashboard/                  inspector: list, upload, status, edit, publish, share
     r/[slug]/                   client: password gate + report
+    dashboard/system/           live pass/fail for every dependency
     dev/preview/                design harness (fixtures, dev-only); /editor for the editor
     api/
       blob/upload/              signs direct-to-blob uploads
@@ -97,6 +98,7 @@ src/
       webhooks/assemblyai/      transcript ready → resume the pipeline
   lib/
     pipeline.ts                 the state machine
+    diagnostics.ts              the checks behind /dashboard/system
     transcribe.ts               provider adapter (AssemblyAI today)
     analyze.ts                  Claude → structured findings
     frames.ts                   ffmpeg capture + sharp enhancement
@@ -109,7 +111,7 @@ src/
 ```bash
 pnpm install
 cp .env.example .env      # fill in the values
-pnpm db:push              # create the schema
+pnpm db:push              # create the schema locally (deploys migrate themselves)
 pnpm dev
 ```
 

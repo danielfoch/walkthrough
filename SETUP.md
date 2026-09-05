@@ -65,13 +65,11 @@ Leave `NEXT_PUBLIC_APP_URL` unset on Vercel — it derives the origin from
 
 ---
 
-## 5. Create the database schema
+## 5. Database schema — automatic
 
-With `DATABASE_URL` in your local `.env`:
-
-```bash
-pnpm db:push
-```
+Migrations run at the start of every deploy (`scripts/migrate.ts`, before
+`next build`), using the project's own `DATABASE_URL`. There is nothing to run
+by hand, and the schema can't drift from the code that's shipped.
 
 ---
 
@@ -102,6 +100,10 @@ vercel --prod
 
 1. Open the production URL and sign in with your own email. The magic link should
    arrive within a few seconds — if it doesn't, Resend's domain isn't verified.
+   Then open **/dashboard/system**: it makes a real call to every dependency
+   (database, storage, ffmpeg, all four APIs, your Resend domain) and shows
+   pass/fail with a fix for anything red. Don't generate a report until it's
+   all green.
 2. Create a report and upload a short narrated test video. Two or three minutes
    of real narration is enough; describe a few issues out loud.
 3. Pay with Stripe test card `4242 4242 4242 4242`, any future expiry, any CVC.

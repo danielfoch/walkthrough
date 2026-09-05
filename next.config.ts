@@ -7,6 +7,7 @@ const config: NextConfig = {
   // imports the pipeline just enqueues work — so only it carries the 80 MB.
   outputFileTracingIncludes: {
     "/api/jobs/run": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/dashboard/system": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }],

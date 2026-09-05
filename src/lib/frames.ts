@@ -166,6 +166,12 @@ export async function enhanceFrame(buffer: Buffer): Promise<{
   };
 }
 
+/** First line of `ffmpeg -version`, or throws — used by the setup diagnostics. */
+export async function ffmpegVersion(): Promise<string> {
+  const { stdout } = await exec(FFMPEG, ["-version"], { timeout: 10_000 });
+  return stdout.split("\n")[0] ?? "ffmpeg";
+}
+
 /** Reads container duration from ffmpeg's stderr banner. */
 export async function probeDurationSec(videoUrl: string): Promise<number | null> {
   try {

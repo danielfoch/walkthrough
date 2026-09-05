@@ -14,6 +14,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
             Walkthrough
           </Link>
           <div className="ml-auto flex items-center gap-4">
+            <Link
+              href="/dashboard/system"
+              className="text-[12.5px] text-[var(--color-ink-soft)] transition hover:text-[var(--color-ink)]"
+            >
+              System
+            </Link>
             <span className="hidden text-[12.5px] text-[var(--color-ink-faint)] sm:inline">
               {session.user.email}
             </span>
