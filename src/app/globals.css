@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  /* Warm neutrals: an inspection report should read like a document, not an app. */
+  --color-ink: #1c1917;
+  --color-ink-soft: #57534e;
+  --color-ink-faint: #a8a29e;
+  --color-paper: #ffffff;
+  --color-canvas: #faf9f7;
+  --color-rule: #e7e5e4;
+  --color-rule-soft: #f0efed;
+
+  --color-brand: #1c1917;
+  --color-accent: #0f766e;
+
+  /* Severity ramp. Each has a surface, a border and a text tone so chips,
+     cards and section rails all stay in step. */
+  --color-sev-safety: #b42318;
+  --color-sev-safety-bg: #fef3f2;
+  --color-sev-safety-line: #fbd5d1;
+
+  --color-sev-major: #b54708;
+  --color-sev-major-bg: #fffaeb;
+  --color-sev-major-line: #fde3ae;
+
+  --color-sev-minor: #854d0e;
+  --color-sev-minor-bg: #fefce8;
+  --color-sev-minor-line: #fde68a;
+
+  --color-sev-maintenance: #026aa2;
+  --color-sev-maintenance-bg: #f0f9ff;
+  --color-sev-maintenance-line: #b9e6fe;
+
+  --color-sev-note: #475467;
+  --color-sev-note-bg: #f8fafc;
+  --color-sev-note-line: #e2e8f0;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Sticky headers must not swallow the target heading on anchor jumps. */
+  scroll-padding-top: 5.5rem;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Balanced headline wrapping, with a graceful fall-back where unsupported. */
+.text-balance { text-wrap: balance; }
+.text-pretty { text-wrap: pretty; }
+
+/* ------------------------------------------------------------------ */
+/* Print / PDF                                                         */
+/* ------------------------------------------------------------------ */
+/* Clients routinely forward the report to a contractor or a lender as a
+   PDF, so browser print is treated as a real output, not an afterthought. */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+
+  /* Everything is expanded on paper — a collapsed section prints as nothing. */
+  details { display: block !important; }
+  details > summary { display: none !important; }
+  [data-print-expand] { display: block !important; height: auto !important; }
+
+  .finding-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #ddd !important;
+    box-shadow: none !important;
+  }
+
+  .section-block { break-before: auto; }
+  h2, h3 { break-after: avoid; page-break-after: avoid; }
+
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9px;
+    color: #777;
+    word-break: break-all;
+  }
+  a[href^="#"]::after { content: ""; }
+}
+
+.print-only { display: none; }

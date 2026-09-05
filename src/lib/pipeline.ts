@@ -1,0 +1,482 @@
+import "server-only";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { put } from "@vercel/blob";
+import { db } from "./db";
+import { reports, findings, media, users, type Report } from "./db/schema";
+import { env } from "./env";
+import { transcriber } from "./transcribe";
+import { analyzeWalkthrough } from "./analyze";
+import { captureBestFrame, enhanceFrame, extractAudio, probeDurationSec } from "./frames";
+import { severityRank } from "./domain";
+import { generateReportPassword, hashPassword } from "./report-access";
+import {
+  sendReportFailed,
+  sendReportReadyForReview,
+  sendReportReadyToClient,
+  sendReportReadyToInspector,
+} from "./email";
+
+/** Findings photographed per invocation before yielding back to the runner. */
+const CAPTURE_BATCH = 6;
+
+export type StepResult = { done: boolean; status: string; note?: string };
+
+async function setStatus(id: string, status: Report["status"], statusMessage?: string) {
+  await db
+    .update(reports)
+    .set({ status, statusMessage: statusMessage ?? null, updatedAt: new Date() })
+    .where(eq(reports.id, id));
+}
+
+export async function failReport(id: string, reason: string) {
+  const [report] = await db
+    .update(reports)
+    .set({ status: "failed", error: reason, updatedAt: new Date() })
+    .where(eq(reports.id, id))
+    .returning();
+
+  if (report) {
+    const [owner] = await db.select().from(users).where(eq(users.id, report.userId));
+    if (owner?.email) {
+      await sendReportFailed({
+        to: owner.email,
+        address: report.propertyAddress,
+        reportId: report.id,
+        reason,
+      }).catch(() => {});
+    }
+  }
+}
+
+/**
+ * Advances a report by exactly one step and reports whether more work remains.
+ *
+ * Each step is written to be safely re-runnable: it derives what is left to do
+ * from the rows that exist rather than from a cursor, so a function timeout or
+ * a duplicated webhook re-enters the same state and finishes the job instead of
+ * duplicating or skipping work.
+ */
+export async function advance(reportId: string): Promise<StepResult> {
+  const [report] = await db.select().from(reports).where(eq(reports.id, reportId));
+  if (!report) throw new Error(`Report ${reportId} not found`);
+
+  switch (report.status) {
+    case "queued":
+      return startTranscription(report);
+    case "transcribing":
+      return pollTranscription(report);
+    case "analyzing":
+      return runAnalysis(report);
+    case "capturing":
+      return captureFrames(report);
+    case "review":
+    case "ready":
+      return { done: true, status: report.status };
+    default:
+      return { done: true, status: report.status, note: "Nothing to do in this state." };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 1. Transcription                                                    */
+/* ------------------------------------------------------------------ */
+
+async function startTranscription(report: Report): Promise<StepResult> {
+  if (!report.videoUrl) throw new Error("No video attached to this report.");
+
+  // Duration is only needed for display and for clamping timestamps, so a
+  // probe failure must not sink the run.
+  if (!report.videoDurationSec) {
+    const duration = await probeDurationSec(report.videoUrl).catch(() => null);
+    if (duration) {
+      await db.update(reports).set({ videoDurationSec: duration }).where(eq(reports.id, report.id));
+    }
+  }
+
+  // Transcribe the audio track, not the video. See the schema note on
+  // `audioUrl` for why this is required rather than merely cheaper.
+  let audioUrl = report.audioUrl;
+  if (!audioUrl) {
+    await setStatus(report.id, "queued", "Extracting audio from your walkthrough.");
+    const audio = await extractAudio(report.videoUrl);
+    const blob = await put(`reports/${report.id}/audio.m4a`, audio, {
+      access: "public",
+      token: env.blobToken,
+      contentType: "audio/mp4",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      multipart: true,
+    });
+    audioUrl = blob.url;
+    await db
+      .update(reports)
+      .set({ audioUrl, audioPathname: blob.pathname, updatedAt: new Date() })
+      .where(eq(reports.id, report.id));
+  }
+
+  const webhookUrl = `${env.appUrl}/api/webhooks/assemblyai?secret=${encodeURIComponent(env.jobSecret)}`;
+  const externalId = await transcriber.start({ audioUrl, webhookUrl });
+
+  await db
+    .update(reports)
+    .set({
+      transcriptExternalId: externalId,
+      transcriptProvider: transcriber.name,
+      status: "transcribing",
+      statusMessage: "Listening to your walkthrough.",
+      updatedAt: new Date(),
+    })
+    .where(eq(reports.id, report.id));
+
+  // The webhook drives the next step; the runner should stop here.
+  return { done: true, status: "transcribing", note: "Awaiting transcription webhook." };
+}
+
+/**
+ * Webhook-independent path. Called by the webhook once the transcript is ready,
+ * and by the cron sweeper if the webhook never arrives.
+ */
+async function pollTranscription(report: Report): Promise<StepResult> {
+  if (!report.transcriptExternalId) throw new Error("No transcription job to poll.");
+
+  const result = await transcriber.fetch(report.transcriptExternalId);
+
+  if (result.status === "error") {
+    throw new Error(`Transcription failed: ${result.message}`);
+  }
+  if (result.status === "processing") {
+    // Still running. The webhook will drive the next step; the sweeper will
+    // check back if that never arrives. Crucially, not a failure.
+    return { done: true, status: "transcribing", note: "Transcription still in progress." };
+  }
+
+  const doc = result.doc;
+  if (!doc.text.trim()) {
+    throw new Error(
+      "No speech was detected in this video. The report needs narration describing what you're seeing.",
+    );
+  }
+
+  await db
+    .update(reports)
+    .set({
+      transcript: doc,
+      videoDurationSec: report.videoDurationSec ?? doc.durationSec,
+      status: "analyzing",
+      statusMessage: "Turning your narration into findings.",
+      updatedAt: new Date(),
+    })
+    .where(eq(reports.id, report.id));
+
+  return { done: false, status: "analyzing" };
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Analysis                                                         */
+/* ------------------------------------------------------------------ */
+
+async function runAnalysis(report: Report): Promise<StepResult> {
+  if (!report.transcript) throw new Error("No transcript to analyse.");
+
+  const result = await analyzeWalkthrough({
+    transcript: report.transcript,
+    propertyAddress: report.propertyAddress,
+    inspectionDate: report.inspectionDate,
+    durationSec: report.videoDurationSec,
+  });
+
+  // A retry of this step must not append a second set of findings.
+  await db.delete(findings).where(eq(findings.reportId, report.id));
+
+  const duration = report.videoDurationSec ?? report.transcript.durationSec ?? null;
+  const clamp = (t: number | null | undefined) => {
+    if (t == null || !Number.isFinite(t)) return null;
+    const max = duration ? Math.max(0, duration - 0.2) : Number.MAX_SAFE_INTEGER;
+    return Math.min(Math.max(0, t), max);
+  };
+
+  if (result.findings.length) {
+    await db.insert(findings).values(
+      result.findings.map((f, i) => ({
+        reportId: report.id,
+        orderIndex: i,
+        section: f.section,
+        title: f.title,
+        severity: f.severity as never,
+        whatWeFound: f.what_we_found,
+        whatItMeans: f.what_it_means,
+        whatToDo: f.what_to_do,
+        location: f.location,
+        costBand: (f.cost_band ?? null) as never,
+        timestampSec: clamp(f.timestamp_sec),
+        timestampEndSec: clamp(f.timestamp_end_sec),
+        transcriptQuote: f.transcript_quote,
+        glossary: f.glossary?.length
+          ? f.glossary.map((g) => ({ term: g.term, plainEnglish: g.plain_english }))
+          : null,
+      })),
+    );
+  }
+
+  await db
+    .update(reports)
+    .set({
+      analysis: {
+        headline: result.headline,
+        overview: result.overview,
+        conditionSummary: result.condition_summary,
+        topPriorities: result.top_priorities,
+        positives: result.positives,
+        scopeNotes: result.scope_notes,
+      },
+      status: "capturing",
+      statusMessage: `Capturing photos for ${result.findings.length} findings.`,
+      updatedAt: new Date(),
+    })
+    .where(eq(reports.id, report.id));
+
+  return { done: false, status: "capturing" };
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Frame capture                                                    */
+/* ------------------------------------------------------------------ */
+
+async function captureFrames(report: Report): Promise<StepResult> {
+  if (!report.videoUrl) throw new Error("No video attached to this report.");
+
+  // "Which findings still have no photo" is the whole cursor — restartable by
+  // construction, and a partially captured report resumes exactly where it
+  // stopped rather than re-cutting frames it already has.
+  const pending = await db
+    .select({
+      id: findings.id,
+      timestampSec: findings.timestampSec,
+      title: findings.title,
+      severity: findings.severity,
+    })
+    .from(findings)
+    .leftJoin(media, eq(media.findingId, findings.id))
+    .where(and(eq(findings.reportId, report.id), isNull(media.id)))
+    .orderBy(asc(findings.orderIndex))
+    .limit(CAPTURE_BATCH);
+
+  for (const f of pending) {
+    if (f.timestampSec == null) {
+      // Nothing to seek to. Write a placeholder row so the finding is not
+      // retried forever; the card simply renders without a photo.
+      await db.insert(media).values({
+        reportId: report.id,
+        findingId: f.id,
+        type: "image",
+        url: "",
+        source: "frame",
+        caption: null,
+      });
+      continue;
+    }
+
+    try {
+      const frame = await captureBestFrame(report.videoUrl, f.timestampSec);
+      if (!frame) throw new Error("no frame decoded");
+
+      const enhanced = await enhanceFrame(frame.buffer);
+      const base = `reports/${report.id}/findings/${f.id}`;
+
+      const [full, thumb] = await Promise.all([
+        put(`${base}.jpg`, enhanced.full, {
+          access: "public",
+          token: env.blobToken,
+          contentType: "image/jpeg",
+          addRandomSuffix: false,
+          allowOverwrite: true,
+        }),
+        put(`${base}-thumb.jpg`, enhanced.thumb, {
+          access: "public",
+          token: env.blobToken,
+          contentType: "image/jpeg",
+          addRandomSuffix: false,
+          allowOverwrite: true,
+        }),
+      ]);
+
+      await db.insert(media).values({
+        reportId: report.id,
+        findingId: f.id,
+        type: "image",
+        url: full.url,
+        pathname: full.pathname,
+        posterUrl: thumb.url,
+        width: enhanced.width,
+        height: enhanced.height,
+        timestampSec: frame.timestampSec,
+        source: "frame",
+      });
+    } catch {
+      // One unreadable moment in the video must not cost the client the other
+      // 30 findings, so record the miss and move on.
+      await db.insert(media).values({
+        reportId: report.id,
+        findingId: f.id,
+        type: "image",
+        url: "",
+        source: "frame",
+      });
+    }
+  }
+
+  const [{ remaining }] = await db
+    .select({ remaining: sql<number>`count(*)::int` })
+    .from(findings)
+    .leftJoin(media, eq(media.findingId, findings.id))
+    .where(and(eq(findings.reportId, report.id), isNull(media.id)));
+
+  if (remaining > 0) {
+    return { done: false, status: "capturing", note: `${remaining} findings left to photograph.` };
+  }
+
+  await finishProcessing(report.id);
+  return { done: true, status: "review" };
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Hand off for review                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Processing is done; the inspector takes over. Nothing reaches the client
+ * from here — the password is minted so the preview works, but the report only
+ * becomes visible at /r/<slug> when the inspector publishes it.
+ */
+async function finishProcessing(reportId: string) {
+  const [report] = await db.select().from(reports).where(eq(reports.id, reportId));
+  if (!report) return;
+
+  // Cover image: the photo attached to the most serious finding, which is what
+  // the client should see first.
+  const rows = await db
+    .select({ url: media.url, severity: findings.severity, order: findings.orderIndex })
+    .from(media)
+    .innerJoin(findings, eq(media.findingId, findings.id))
+    .where(eq(media.reportId, reportId));
+
+  const cover =
+    rows
+      .filter((r) => r.url)
+      .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.order - b.order)[0]?.url ??
+    null;
+
+  const password = report.passwordHint ?? generateReportPassword();
+  const passwordHash = report.passwordHash ?? (await hashPassword(password));
+
+  const [{ findingCount }] = await db
+    .select({ findingCount: sql<number>`count(*)::int` })
+    .from(findings)
+    .where(eq(findings.reportId, reportId));
+
+  await db
+    .update(reports)
+    .set({
+      status: "review",
+      statusMessage: null,
+      coverImageUrl: cover,
+      passwordHash,
+      passwordHint: password,
+      updatedAt: new Date(),
+    })
+    .where(eq(reports.id, reportId));
+
+  const [owner] = await db.select().from(users).where(eq(users.id, report.userId));
+  if (owner?.email) {
+    await sendReportReadyForReview({
+      to: owner.email,
+      address: report.propertyAddress,
+      reportId: report.id,
+      findingCount,
+    }).catch(() => {});
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. Publish                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Called from the dashboard once the inspector has approved the findings. */
+export async function publishReport(reportId: string) {
+  const [report] = await db.select().from(reports).where(eq(reports.id, reportId));
+  if (!report) throw new Error("Report not found.");
+  if (report.status !== "review" && report.status !== "ready") {
+    throw new Error("This report isn't ready to publish yet.");
+  }
+  if (!report.passwordHash || !report.passwordHint) {
+    throw new Error("This report has no client password. Retry processing.");
+  }
+
+  const firstPublish = !report.publishedAt;
+
+  await db
+    .update(reports)
+    .set({ status: "ready", publishedAt: report.publishedAt ?? new Date(), updatedAt: new Date() })
+    .where(eq(reports.id, reportId));
+
+  const [owner] = await db.select().from(users).where(eq(users.id, report.userId));
+  const inspectorName = owner?.companyName || owner?.name || "your inspector";
+
+  if (owner?.email) {
+    await sendReportReadyToInspector({
+      to: owner.email,
+      address: report.propertyAddress,
+      reportId: report.id,
+      slug: report.slug,
+      password: report.passwordHint,
+    }).catch(() => {});
+  }
+
+  // The client is only emailed on the first publish, so re-publishing after an
+  // edit never re-notifies them.
+  if (report.clientEmail && firstPublish) {
+    await sendReportReadyToClient({
+      to: report.clientEmail,
+      clientName: report.clientName,
+      address: report.propertyAddress,
+      slug: report.slug,
+      password: report.passwordHint,
+      inspectorName,
+    }).catch(() => {});
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Runner entry point                                                  */
+/* ------------------------------------------------------------------ */
+
+/** Fire-and-forget trigger for the job runner. */
+export async function enqueue(reportId: string) {
+  const url = `${env.appUrl}/api/jobs/run`;
+  await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-job-secret": env.jobSecret },
+    body: JSON.stringify({ reportId }),
+  }).catch(() => {});
+}
+
+/**
+ * Drives `advance` until the report is done or the invocation runs out of
+ * budget, then hands off to a fresh invocation so long reports are not capped
+ * by a single function's wall clock.
+ */
+export async function runUntilBudget(reportId: string, budgetMs = 240_000) {
+  const started = Date.now();
+  let steps = 0;
+
+  while (Date.now() - started < budgetMs) {
+    const result = await advance(reportId);
+    steps++;
+    if (result.done) return { steps, status: result.status, handedOff: false };
+    // Leave room for one more full step before the platform timeout.
+    if (Date.now() - started > budgetMs - 45_000) break;
+  }
+
+  await enqueue(reportId);
+  return { steps, status: "continuing", handedOff: true };
+}
