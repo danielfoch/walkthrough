@@ -97,6 +97,9 @@ src/
       webhooks/stripe/          payment → queue the job
       webhooks/assemblyai/      transcript ready → resume the pipeline
   instrumentation.ts            runs pending migrations on server start
+scripts/
+  migrate.ts                    build-time migrations
+  set-secrets.sh                enter credentials into Vercel from your terminal
   lib/
     pipeline.ts                 the state machine
     diagnostics.ts              the checks behind /dashboard/system

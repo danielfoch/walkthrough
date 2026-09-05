@@ -43,7 +43,15 @@ In the Vercel dashboard for the new project, under **Storage**:
 
 ## 4. Set the remaining environment variables
 
-Under **Settings → Environment Variables**, add these to all environments:
+The quickest way — from the project directory, in your own terminal:
+
+```bash
+./scripts/set-secrets.sh
+```
+
+It prompts for each key with hidden input, saves it for Production and
+Preview, and redeploys. Or add them by hand under **Settings → Environment
+Variables**:
 
 ```
 AUTH_SECRET            openssl rand -base64 32
@@ -62,6 +70,12 @@ REPORT_CURRENCY        usd
 
 Leave `NEXT_PUBLIC_APP_URL` unset on Vercel — it derives the origin from
 `VERCEL_PROJECT_PRODUCTION_URL`.
+
+> **Sensitive variables can be saved empty, and you can't tell.** If your team
+> enforces sensitive environment variables, a variable stored with no value
+> looks identical to a real one in the dashboard and the CLI. The app is the
+> only thing that can tell you — sign in and open **/dashboard/system**; a red
+> "Environment variables" row names exactly which ones are missing.
 
 ---
 
