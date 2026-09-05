@@ -32,6 +32,8 @@ export const env = {
     );
   },
   get fromEmail() { return process.env.EMAIL_FROM || "reports@example.com"; },
-  get priceCents() { return Number(process.env.REPORT_PRICE_CENTS ?? 3900); },
-  get currency() { return (process.env.REPORT_CURRENCY ?? "usd").toLowerCase(); },
+  // `||` rather than `??`: a variable created in the dashboard with no value
+  // arrives as "", which would otherwise price the report at $0.
+  get priceCents() { return Number(process.env.REPORT_PRICE_CENTS || 3900); },
+  get currency() { return (process.env.REPORT_CURRENCY || "usd").toLowerCase(); },
 } as const;
