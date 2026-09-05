@@ -67,8 +67,10 @@ Leave `NEXT_PUBLIC_APP_URL` unset on Vercel — it derives the origin from
 
 ## 5. Database schema — automatic
 
-Migrations run at the start of every deploy (`scripts/migrate.ts`, before
-`next build`), using the project's own `DATABASE_URL`. There is nothing to run
+Migrations apply themselves twice over: during the build (`scripts/migrate.ts`)
+and again on every server cold start (`src/instrumentation.ts`). The second
+path exists because a `DATABASE_URL` marked *sensitive* in Vercel is not
+visible to the build, only to the runtime. Either way there is nothing to run
 by hand, and the schema can't drift from the code that's shipped.
 
 ---

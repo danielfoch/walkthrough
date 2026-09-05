@@ -96,6 +96,7 @@ src/
       jobs/sweep/               cron safety net for stalled reports
       webhooks/stripe/          payment → queue the job
       webhooks/assemblyai/      transcript ready → resume the pipeline
+  instrumentation.ts            runs pending migrations on server start
   lib/
     pipeline.ts                 the state machine
     diagnostics.ts              the checks behind /dashboard/system

@@ -6,6 +6,7 @@ const config: NextConfig = {
   // Only the job runner actually executes ffmpeg — every other route that
   // imports the pipeline just enqueues work — so only it carries the 80 MB.
   outputFileTracingIncludes: {
+    "/**": ["./drizzle/**"],
     "/api/jobs/run": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/dashboard/system": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
