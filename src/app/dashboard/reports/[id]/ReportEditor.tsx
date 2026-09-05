@@ -46,7 +46,15 @@ function useAutosave<T>(initial: T, write: (value: T) => Promise<ActionResult>) 
       setState("saving");
       setError(null);
       startTransition(async () => {
-        const result = await write(value);
+        // A server action can reject outright (network drop, server crash)
+        // rather than return { ok: false }; without this the card would sit
+        // on "Saving…" forever and the inspector would assume it saved.
+        let result: ActionResult;
+        try {
+          result = await write(value);
+        } catch {
+          result = { ok: false, error: "Couldn't save — check your connection and try again." };
+        }
         if (result.ok) {
           lastSaved.current = next;
           setState("saved");
