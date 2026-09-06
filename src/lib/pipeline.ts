@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { put } from "@vercel/blob";
 import { db } from "./db";
-import { reports, findings, media, users, type Report } from "./db/schema";
+import { reports, findings, media, users, clips, type Report, type Clip } from "./db/schema";
 import { env } from "./env";
 import { transcriber } from "./transcribe";
 import { analyzeWalkthrough } from "./analyze";
@@ -77,16 +77,78 @@ export async function advance(reportId: string): Promise<StepResult> {
   }
 }
 
+/** Wall-clock budget for demuxing clips in one invocation before yielding. */
+const CLIP_AUDIO_BUDGET_MS = 150_000;
+
+/**
+ * Per-clip audio demux, then a merge. Each clip's audio is stored as soon as
+ * it is cut, so a run that times out on clip 12 of 20 resumes at clip 12.
+ */
+async function prepareClipAudio(
+  report: Report,
+  timeline: TimelineClip[],
+): Promise<(StepResult & { done: false }) | { done: true; audioUrl: string }> {
+  const started = Date.now();
+  for (const c of timeline) {
+    if (c.audioUrl || !c.url) continue;
+    if (Date.now() - started > CLIP_AUDIO_BUDGET_MS) {
+      return { done: false, status: "queued", note: "More clips to demux; continuing next run." };
+    }
+    await setStatus(report.id, "queued", `Extracting audio from clip ${c.orderIndex + 1} of ${timeline.length}.`);
+    const durationSec = c.durationSec || (await probeDurationSec(c.url).catch(() => null));
+    const audio = await extractAudio(c.url);
+    const blob = await put(`reports/${report.id}/clips/${c.id}.m4a`, audio, {
+      access: "public",
+      token: env.blobToken,
+      contentType: "audio/mp4",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      multipart: true,
+    });
+    await db.update(clips).set({ audioUrl: blob.url, durationSec: durationSec ?? c.durationSec }).where(eq(clips.id, c.id));
+  }
+
+  const fresh = await clipTimeline(report.id);
+  await setStatus(report.id, "queued", "Joining the clips into one walkthrough.");
+  const merged = await extractAudio(fresh.map((c) => c.audioUrl!).filter(Boolean));
+  const blob = await put(`reports/${report.id}/audio.m4a`, merged, {
+    access: "public",
+    token: env.blobToken,
+    contentType: "audio/mp4",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    multipart: true,
+  });
+  const totalSec = fresh.reduce((n, c) => n + (c.durationSec ?? 0), 0);
+  await db
+    .update(reports)
+    .set({ audioUrl: blob.url, audioPathname: blob.pathname, videoDurationSec: totalSec || report.videoDurationSec, updatedAt: new Date() })
+    .where(eq(reports.id, report.id));
+  return { done: true, audioUrl: blob.url };
+}
+
 /* ------------------------------------------------------------------ */
 /* 1. Transcription                                                    */
 /* ------------------------------------------------------------------ */
 
 async function startTranscription(report: Report): Promise<StepResult> {
-  if (!report.videoUrl) throw new Error("No video attached to this report.");
+  const timeline = await clipTimeline(report.id);
+  if (!report.videoUrl && !timeline.length) throw new Error("No video attached to this report.");
+
+  let audioUrl = report.audioUrl;
+
+  // Phone-app reports arrive as one clip per stop. Demux each clip's audio
+  // once (resumable across invocations), then join them into the single
+  // track the transcriber and the timestamp math expect.
+  if (!audioUrl && timeline.length) {
+    const prepared = await prepareClipAudio(report, timeline);
+    if (!prepared.done) return prepared;
+    audioUrl = prepared.audioUrl;
+  }
 
   // Duration is only needed for display and for clamping timestamps, so a
   // probe failure must not sink the run.
-  if (!report.videoDurationSec) {
+  if (!report.videoDurationSec && !timeline.length && report.videoUrl) {
     const duration = await probeDurationSec(report.videoUrl).catch(() => null);
     if (duration) {
       await db.update(reports).set({ videoDurationSec: duration }).where(eq(reports.id, report.id));
@@ -95,10 +157,9 @@ async function startTranscription(report: Report): Promise<StepResult> {
 
   // Transcribe the audio track, not the video. See the schema note on
   // `audioUrl` for why this is required rather than merely cheaper.
-  let audioUrl = report.audioUrl;
   if (!audioUrl) {
     await setStatus(report.id, "queued", "Extracting audio from your walkthrough.");
-    const audio = await extractAudio(report.videoUrl);
+    const audio = await extractAudio(report.videoUrl!);
     const blob = await put(`reports/${report.id}/audio.m4a`, audio, {
       access: "public",
       token: env.blobToken,
@@ -242,8 +303,42 @@ async function runAnalysis(report: Report): Promise<StepResult> {
 /* 3. Frame capture                                                    */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* Phone-app clips: one recording per route stop                       */
+/* ------------------------------------------------------------------ */
+
+type TimelineClip = Clip & { startSec: number };
+
+/**
+ * Uploaded clips in walkthrough order with cumulative start offsets. Empty for
+ * a browser upload, which is a single file. Transcript time runs across the
+ * concatenated audio, so a global timestamp maps back through this table.
+ */
+async function clipTimeline(reportId: string): Promise<TimelineClip[]> {
+  const rows = await db
+    .select()
+    .from(clips)
+    .where(and(eq(clips.reportId, reportId), isNotNull(clips.uploadedAt)))
+    .orderBy(asc(clips.orderIndex));
+  let t = 0;
+  return rows.map((c) => {
+    const startSec = t;
+    t += c.durationSec ?? 0;
+    return { ...c, startSec };
+  });
+}
+
+function locateInClips(timeline: TimelineClip[], globalSec: number): { url: string; localSec: number } {
+  let pick = timeline[0];
+  for (const c of timeline) if (c.startSec <= globalSec) pick = c;
+  const localSec = Math.max(0, globalSec - pick.startSec);
+  const max = pick.durationSec ? Math.max(0, pick.durationSec - 0.5) : localSec;
+  return { url: pick.url!, localSec: Math.min(localSec, max) };
+}
+
 async function captureFrames(report: Report): Promise<StepResult> {
-  if (!report.videoUrl) throw new Error("No video attached to this report.");
+  const timeline = await clipTimeline(report.id);
+  if (!report.videoUrl && !timeline.length) throw new Error("No video attached to this report.");
 
   // "Which findings still have no photo" is the whole cursor — restartable by
   // construction, and a partially captured report resumes exactly where it
@@ -277,7 +372,8 @@ async function captureFrames(report: Report): Promise<StepResult> {
     }
 
     try {
-      const frame = await captureBestFrame(report.videoUrl, f.timestampSec);
+      const src = timeline.length ? locateInClips(timeline, f.timestampSec) : { url: report.videoUrl!, localSec: f.timestampSec };
+      const frame = await captureBestFrame(src.url, src.localSec);
       if (!frame) throw new Error("no frame decoded");
 
       const enhanced = await enhanceFrame(frame.buffer);

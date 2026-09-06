@@ -15,6 +15,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </Link>
           <div className="ml-auto flex items-center gap-4">
             <Link
+              href="/dashboard/app"
+              className="text-[12.5px] text-[var(--color-ink-soft)] transition hover:text-[var(--color-ink)]"
+            >
+              Phone app
+            </Link>
+            <Link
               href="/dashboard/system"
               className="text-[12.5px] text-[var(--color-ink-soft)] transition hover:text-[var(--color-ink)]"
             >

@@ -1,7 +1,7 @@
 import "server-only";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -237,9 +237,40 @@ export async function captureClip(
  * anything unusual. Either way the result is ~1 MB per minute instead of
  * ~50 MB per minute of video.
  */
-export async function extractAudio(videoUrl: string): Promise<Buffer> {
+/**
+ * Audio-only demux for transcription. Accepts one video or an ordered list of
+ * clips (the phone app records one per route stop); a list is concatenated
+ * into a single track so transcript timestamps run continuously across it.
+ */
+export async function extractAudio(videoUrl: string | string[]): Promise<Buffer> {
+  const urls = Array.isArray(videoUrl) ? videoUrl : [videoUrl];
+  if (!urls.length) throw new Error("no video to extract audio from");
   const dir = await mkdtemp(path.join(tmpdir(), "audio-"));
-  const out = path.join(dir, "audio.m4a");
+  try {
+    const parts: string[] = [];
+    for (let i = 0; i < urls.length; i++) {
+      const out = path.join(dir, `part-${i}.m4a`);
+      await demuxAudio(urls[i], out);
+      parts.push(out);
+    }
+    if (parts.length === 1) return await readFile(parts[0]);
+
+    const list = path.join(dir, "list.txt");
+    await writeFile(list, parts.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join("\n"));
+    const out = path.join(dir, "audio.m4a");
+    const input = ["-nostdin", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list];
+    try {
+      await exec(FFMPEG, [...input, "-c", "copy", "-movflags", "+faststart", "-y", out], { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 });
+    } catch {
+      await exec(FFMPEG, [...input, "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-y", out], { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 });
+    }
+    return await readFile(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function demuxAudio(videoUrl: string, out: string) {
   const input = [
     "-nostdin",
     "-loglevel", "error",
@@ -248,23 +279,17 @@ export async function extractAudio(videoUrl: string): Promise<Buffer> {
     "-vn",
     "-map", "0:a:0",
   ];
-
   try {
-    try {
-      await exec(
-        FFMPEG,
-        [...input, "-c:a", "copy", "-movflags", "+faststart", "-y", out],
-        { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 },
-      );
-    } catch {
-      await exec(
-        FFMPEG,
-        [...input, "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-y", out],
-        { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 },
-      );
-    }
-    return await readFile(out);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    await exec(
+      FFMPEG,
+      [...input, "-c:a", "copy", "-movflags", "+faststart", "-y", out],
+      { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 },
+    );
+  } catch {
+    await exec(
+      FFMPEG,
+      [...input, "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-y", out],
+      { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 },
+    );
   }
 }

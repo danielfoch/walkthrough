@@ -4,6 +4,7 @@ import {
   timestamp,
   integer,
   jsonb,
+  bigint,
   primaryKey,
   index,
   real,
@@ -113,6 +114,8 @@ export const reports = pgTable(
     clientEmail: text("client_email"),
     inspectionDate: timestamp("inspection_date", { mode: "date" }),
 
+    /** Where the video came from: a browser upload or the phone app's guided walkthrough. */
+    source: text("source").$type<"web" | "app">().notNull().default("web"),
     status: text("status").$type<ReportStatus>().notNull().default("draft"),
     statusMessage: text("status_message"),
     error: text("error"),
@@ -121,7 +124,8 @@ export const reports = pgTable(
     videoUrl: text("video_url"),
     videoPathname: text("video_pathname"),
     videoDurationSec: real("video_duration_sec"),
-    videoSizeBytes: integer("video_size_bytes"),
+    /** bigint: a two-hour 4K phone recording is well past 2^31 bytes. */
+    videoSizeBytes: bigint("video_size_bytes", { mode: "number" }),
     /**
      * Audio-only demux of the video. Transcription is fed this rather than
      * the video: AssemblyAI caps input at 5 GB, which a two-hour 1080p phone
@@ -340,6 +344,73 @@ export const certificates = pgTable(
 
 export type ExamAttempt = typeof examAttempts.$inferSelect;
 export type Certificate = typeof certificates.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Phone app: pairing, bearer tokens, per-stop clips                   */
+/* ------------------------------------------------------------------ */
+
+/** A short code shown on the dashboard; the app redeems it once for a token. */
+export const deviceCodes = pgTable("device_code", {
+  code: text("code").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  redeemedAt: timestamp("redeemed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/** Long-lived bearer token for one paired phone. Only the hash is stored. */
+export const apiTokens = pgTable(
+  "api_token",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    label: text("label"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (t) => [index("api_token_user_idx").on(t.userId)],
+);
+
+/**
+ * One recording per route stop from the app. The pipeline treats the ordered
+ * clips as a single walkthrough: audio is concatenated for transcription and
+ * a global timestamp maps back to (clip, offset) for frame capture.
+ */
+export const clips = pgTable(
+  "clip",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    reportId: text("report_id")
+      .notNull()
+      .references(() => reports.id, { onDelete: "cascade" }),
+    orderIndex: integer("order_index").notNull().default(0),
+    stepKey: text("step_key"),
+    stepLabel: text("step_label"),
+    pathname: text("pathname").notNull(),
+    /** Null until the phone confirms the upload landed. */
+    url: text("url"),
+    contentType: text("content_type"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    durationSec: real("duration_sec"),
+    /** Audio demux of this clip, written by the pipeline so a timed-out run resumes per clip. */
+    audioUrl: text("audio_url"),
+    uploadedAt: timestamp("uploaded_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("clip_report_idx").on(t.reportId, t.orderIndex)],
+);
+
+export type Clip = typeof clips.$inferSelect;
 
 /* ------------------------------------------------------------------ */
 /* Relations                                                           */

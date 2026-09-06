@@ -59,3 +59,6 @@ export const CHECKLIST_STATS = {
   stops: ROUTE.length,
   minutes: ROUTE.reduce((n, s) => n + s.minutes, 0),
 };
+
+/** Bump when items or the route change in a way the phone app should refetch. */
+export const CHECKLIST_VERSION = 1;
