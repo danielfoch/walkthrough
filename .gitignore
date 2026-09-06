@@ -9,3 +9,7 @@ build
 next-env.d.ts
 .DS_Store
 .env*
+
+# scroll-craft verification shots
+scrollcraft/builds/**/lab/
+scrollcraft/builds/**/out/
