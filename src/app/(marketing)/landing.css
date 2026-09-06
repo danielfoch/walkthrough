@@ -7,6 +7,11 @@
   --sc-font-display: var(--font-archivo), "Archivo", system-ui, sans-serif;
   --sc-font-text: var(--font-geist), "Geist", system-ui, sans-serif;
   --sc-maxw: 84rem;
+  /* the base token set, so fixed chrome (the rail, the bar) that sits outside
+     any section never falls back to the engine's defaults */
+  --sc-canvas: #0B0D10; --sc-surface: #14171B;
+  --sc-ink: #F1EEE8; --sc-ink-soft: #ABA89F;
+  --sc-accent: #F2A93B; --sc-accent-ink: #15110A;
   font-family: var(--sc-font-text);
   font-size: var(--sc-t-base);
   line-height: var(--sc-leading-body);
