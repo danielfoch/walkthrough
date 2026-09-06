@@ -30,9 +30,9 @@ export default function Home() {
           <div data-sc-stage className="hero__stage">
             <div className="plane plane--far" data-sc-parallax="0.55" aria-hidden="true">
               <picture>
-                <source media="(max-width: 860px)" srcSet="/walk/hero-far-m.jpg" />
+                <source media="(max-width: 860px)" srcSet="/walk/hero-far-m.jpg" width={1024} height={1536} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/walk/hero-far.jpg" alt="" width={2400} height={1350} fetchPriority="high" />
+                <img src="/walk/hero-far.jpg" alt="" width={1536} height={1024} fetchPriority="high" />
               </picture>
             </div>
 
@@ -55,7 +55,7 @@ export default function Home() {
 
             <div className="plane plane--near" data-sc-parallax="-2.2" aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/walk/hero-near.jpg" alt="" width={2400} height={1350} />
+              <img src="/walk/hero-near.jpg" alt="" width={1536} height={1024} />
             </div>
 
             <p className="hero__beat sc-copy" data-sc-cue="0.6 0.98 0.1 0.02">
@@ -77,7 +77,7 @@ export default function Home() {
             </div>
             <figure className="evening__photo" data-sc-reveal="up" data-sc-reveal-at="0.1 0.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/walk/evening.jpg" alt="A kitchen table at night, a laptop open on a half-written inspection report" width={2000} height={1333} loading="lazy" />
+              <img src="/walk/evening.jpg" alt="A kitchen table at night with a dark laptop screen, paper checklist, and coffee mug" width={1536} height={1024} loading="lazy" />
             </figure>
           </div>
         </section>

@@ -93,7 +93,8 @@
   background: radial-gradient(120% 90% at 8% 70%, rgba(11,13,16,.88) 0%, rgba(11,13,16,.55) 32%, rgba(11,13,16,0) 62%);
 }
 
-.hero__copy { z-index: 10; left: var(--sc-gutter); bottom: auto; top: 22vh; max-width: min(62vw, 58rem); }
+/* Keep the headline and CTA legible above the photographic foreground and floor fade. */
+.hero__copy { z-index: 36; left: var(--sc-gutter); bottom: auto; top: 22vh; max-width: min(62vw, 58rem); }
 .hero__copy h1 { max-width: 13ch; }
 .hero__cta { margin: 0; }
 .hero__sub { margin: 1.35rem 0 1.75rem; max-width: 34ch; font-size: var(--sc-t-lg); line-height: 1.45; color: var(--sc-ink); opacity: .86; text-wrap: pretty; }
