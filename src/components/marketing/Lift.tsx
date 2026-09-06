@@ -132,7 +132,8 @@ export function Lift() {
         ))}
       </div>
 
-      <p className="lift__you" data-sc-cue="0.9 1 0.06 0">That was you talking.</p>
+      {/* two-value window ending at 1: it must be gone before the exit slide, only the last act may hold */}
+      <p className="lift__you" data-sc-cue="0.86 1 0.1 0.14">That was you talking.</p>
     </div>
   );
 }
