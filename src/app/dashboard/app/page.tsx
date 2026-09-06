@@ -1,9 +1,11 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { apiTokens, deviceCodes } from "@/lib/db/schema";
-import { createPairCode, PAIR_CODE_MINUTES, revokeToken } from "./actions";
+import { PAIR_CODE_MINUTES } from "@/lib/mobile-auth";
+import { createPairCode, revokeToken } from "./actions";
 
 export const metadata: Metadata = { title: "Phone app · Walkthrough" };
 export const dynamic = "force-dynamic";
@@ -14,6 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function PhoneAppPage() {
   const user = await requireUser();
+  if (!user) redirect("/signin?next=/dashboard/app");
   const now = new Date();
   const [code] = await db
     .select()

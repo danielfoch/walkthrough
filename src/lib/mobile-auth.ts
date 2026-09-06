@@ -17,6 +17,9 @@ export function newToken() {
   return `wt_${randomBytes(32).toString("base64url")}`;
 }
 
+/** Pairing codes expire this many minutes after the dashboard shows them. */
+export const PAIR_CODE_MINUTES = 10;
+
 const PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export function newPairCode(length = 6) {
   const bytes = randomBytes(length);

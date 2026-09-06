@@ -261,6 +261,7 @@ export function makeFixture(): {
     clientEmail: "jordan@example.com",
     inspectionDate: new Date("2026-08-28T00:00:00Z"),
     status: "ready" as const,
+    source: "web" as const,
     statusMessage: null,
     error: null,
     videoUrl: null,
