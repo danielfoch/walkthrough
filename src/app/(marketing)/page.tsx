@@ -131,7 +131,12 @@ export default function Home() {
             <footer className="foot" data-sc-cue="0 1 0 0">
               <span className="foot__mark">Walkthrough</span>
               <span className="foot__line">Inspection reports for home inspectors, from a narrated video.</span>
-              <Link href="/signin">Sign in</Link>
+              <span className="foot__links">
+                <Link href="/checklist">Checklist</Link>
+                <Link href="/learn">Free training</Link>
+                <Link href="/guides">Guides</Link>
+                <Link href="/signin">Sign in</Link>
+              </span>
             </footer>
           </div>
         </section>

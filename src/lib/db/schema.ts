@@ -277,6 +277,71 @@ export const reportViews = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Training: progress, exams, certificates                             */
+/* ------------------------------------------------------------------ */
+
+/** One row per lesson a signed-in learner has marked complete. */
+export const lessonProgress = pgTable(
+  "lesson_progress",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lessonSlug: text("lesson_slug").notNull(),
+    completedAt: timestamp("completed_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.lessonSlug] })],
+);
+
+/**
+ * A graded attempt. The question ids and the learner's answers are kept so a
+ * result can be reviewed and so the same paper can be shown back.
+ */
+export const examAttempts = pgTable(
+  "exam_attempt",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** "final" or a module slug for module quizzes. */
+    exam: text("exam").notNull(),
+    questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+    answers: jsonb("answers").$type<Record<string, number>>().notNull(),
+    score: integer("score").notNull(),
+    total: integer("total").notNull(),
+    passed: integer("passed").notNull().default(0),
+    startedAt: timestamp("started_at").defaultNow().notNull(),
+    submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  },
+  (t) => [index("exam_attempt_user_idx").on(t.userId, t.exam)],
+);
+
+/** Issued on a passed final exam. The id is the public verification code. */
+export const certificates = pgTable(
+  "certificate",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    attemptId: text("attempt_id").references(() => examAttempts.id, { onDelete: "set null" }),
+    /** Name as it should appear on the certificate. */
+    holderName: text("holder_name").notNull(),
+    score: integer("score").notNull(),
+    total: integer("total").notNull(),
+    issuedAt: timestamp("issued_at").defaultNow().notNull(),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (t) => [index("certificate_user_idx").on(t.userId)],
+);
+
+export type ExamAttempt = typeof examAttempts.$inferSelect;
+export type Certificate = typeof certificates.$inferSelect;
+
+/* ------------------------------------------------------------------ */
 /* Relations                                                           */
 /* ------------------------------------------------------------------ */
 

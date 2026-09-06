@@ -6,11 +6,13 @@ export const metadata = { title: "Sign in" };
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
+  const { error, next } = await searchParams;
+  // Only same-site paths may be used as a return destination.
+  const redirectTo = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   const session = await auth();
-  if (session?.user) redirect("/dashboard");
-  const { error } = await searchParams;
+  if (session?.user) redirect(redirectTo);
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-5 py-16">
@@ -26,7 +28,7 @@ export default async function SignInPage({
             "use server";
             await signIn("resend", {
               email: String(formData.get("email") ?? ""),
-              redirectTo: "/dashboard",
+              redirectTo,
             });
           }}
           className="mt-7"

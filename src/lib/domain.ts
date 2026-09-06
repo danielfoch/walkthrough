@@ -16,6 +16,8 @@ export const SECTIONS = [
   { key: "interior", label: "Interior", blurb: "Walls, ceilings, floors, stairs, doors" },
   { key: "kitchen", label: "Kitchen & Appliances", blurb: "Cabinets, counters, built-in appliances" },
   { key: "bathrooms", label: "Bathrooms & Laundry", blurb: "Fixtures, ventilation, water damage" },
+  { key: "garage", label: "Garage & Carport", blurb: "Door, opener, fire separation, slab" },
+  { key: "fireplace", label: "Fireplaces & Chimneys", blurb: "Firebox, damper, flue, hearth clearances" },
   { key: "safety", label: "Fire & Life Safety", blurb: "Smoke/CO alarms, egress, railings" },
   { key: "other", label: "Other Observations", blurb: "Anything outside the sections above" },
 ] as const;
