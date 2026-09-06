@@ -13,3 +13,4 @@ next-env.d.ts
 # scroll-craft verification shots
 scrollcraft/builds/**/lab/
 scrollcraft/builds/**/out/
+.claude/launch.json

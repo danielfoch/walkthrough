@@ -43,7 +43,9 @@ async function call<T>(path: string, init: RequestInit = {}, auth = true): Promi
   let body: unknown = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
   if (!res.ok) {
-    const msg = (body as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
+    const msg =
+      (body as { error?: string } | null)?.error ??
+      (res.status >= 500 ? "The Walkthrough server had a problem. Try again in a minute." : `Request failed (${res.status})`);
     throw new ApiError(msg, res.status);
   }
   return body as T;

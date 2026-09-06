@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as FileSystem from "expo-file-system/legacy";
 import { completeClip, finishReport, requestClipUpload } from "../../../lib/api";
 import { ROUTE, stopByKey } from "../../../lib/checklist";
-import { loadInspection, orderedClips, saveInspection, type Inspection } from "../../../lib/store";
+import { isDemo, loadInspection, orderedClips, saveInspection, type Inspection } from "../../../lib/store";
 import { colors, radius, space } from "../../../lib/theme";
 
 /**
@@ -69,6 +69,17 @@ export default function ReviewScreen() {
   }
 
   if (!insp || insp.reportId !== reportId) return <View style={styles.screen}><Text style={styles.sub}>Nothing to upload for this report on this phone.</Text></View>;
+
+  if (isDemo(insp)) {
+    return (
+      <View style={styles.screen}>
+        <Text style={styles.h1}>That's the route.</Text>
+        <Text style={styles.sub}>You recorded {clips.length} demo clip{clips.length === 1 ? "" : "s"} across {new Set(clips.map((c) => c.stop.key)).size} stops. On a real inspection this screen uploads them straight to your dashboard, where the report is generated for you to review and publish.</Text>
+        <Pressable style={styles.primary} onPress={async () => { await saveInspection(null); router.replace("/pair"); }}><Text style={styles.primaryText}>Connect to your dashboard</Text></Pressable>
+        <Pressable style={[styles.primary, styles.secondary]} onPress={async () => { await saveInspection(null); router.replace("/"); }}><Text style={[styles.primaryText, styles.secondaryText]}>Clear the demo</Text></Pressable>
+      </View>
+    );
+  }
 
   if (insp.finishedAt) {
     return (

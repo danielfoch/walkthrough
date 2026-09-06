@@ -329,8 +329,10 @@ async function clipTimeline(reportId: string): Promise<TimelineClip[]> {
 }
 
 function locateInClips(timeline: TimelineClip[], globalSec: number): { url: string; localSec: number } {
+  // Clips with an unknown duration occupy no time on the line, so they are
+  // never chosen by position; the first clip is the fallback.
   let pick = timeline[0];
-  for (const c of timeline) if (c.startSec <= globalSec) pick = c;
+  for (const c of timeline) if (c.startSec <= globalSec && (c.durationSec ?? 0) > 0) pick = c;
   const localSec = Math.max(0, globalSec - pick.startSec);
   const max = pick.durationSec ? Math.max(0, pick.durationSec - 0.5) : localSec;
   return { url: pick.url!, localSec: Math.min(localSec, max) };

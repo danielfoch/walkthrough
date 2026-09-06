@@ -38,6 +38,17 @@ export type Inspection = {
 
 const KEY = "walkthrough.inspection";
 
+/** A local-only inspection for exploring the route before pairing. Nothing uploads. */
+export function isDemo(i: Pick<Inspection, "reportId"> | null | undefined) {
+  return !!i && i.reportId.startsWith("demo-");
+}
+
+export async function startDemo(): Promise<Inspection> {
+  const i: Inspection = { reportId: `demo-${Date.now()}`, address: "Demo house · 42 Maple Street", startedAt: Date.now(), stops: [] };
+  await saveInspection(i);
+  return i;
+}
+
 export async function loadInspection(): Promise<Inspection | null> {
   const raw = await AsyncStorage.getItem(KEY);
   return raw ? (JSON.parse(raw) as Inspection) : null;

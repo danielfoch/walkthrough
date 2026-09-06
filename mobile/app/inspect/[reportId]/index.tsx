@@ -76,7 +76,7 @@ export default function RouteScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle}>{stop.label}{stop.repeatable && n > 1 ? ` ×${n}` : ""}</Text>
                   <Text style={styles.rowMeta}>
-                    {stop.location} · {stop.items.length} checks · {stop.minutes} min
+                    {stop.location} · {stop.items.length} check{stop.items.length === 1 ? "" : "s"} · {stop.minutes} min
                     {stop.optional ? " · if present" : ""}{skipped ? " · skipped" : ""}
                   </Text>
                 </View>

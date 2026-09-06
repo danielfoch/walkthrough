@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-na
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { pair, getBaseUrl, setBaseUrl } from "../lib/api";
+import { startDemo } from "../lib/store";
 import { colors, radius, space } from "../lib/theme";
 
 export default function Pair() {
@@ -28,7 +29,7 @@ export default function Pair() {
   return (
     <View style={styles.screen}>
       <Text style={styles.h1}>Enter the code from your dashboard</Text>
-      <Text style={styles.sub}>On the web, open Dashboard → Connect the app. It shows a six-character code that works for ten minutes.</Text>
+      <Text style={styles.sub}>On the web, open Dashboard → Phone app. It shows a six-character code that works for ten minutes.</Text>
 
       <TextInput
         value={code}
@@ -45,6 +46,11 @@ export default function Pair() {
         <Text style={styles.primaryText}>{busy ? "Connecting…" : "Connect"}</Text>
       </Pressable>
       {error && <Text style={styles.error}>{error}</Text>}
+
+      <Pressable style={[styles.primary, styles.secondary]} onPress={async () => { const d = await startDemo(); router.replace(`/inspect/${d.reportId}`); }}>
+        <Text style={[styles.primaryText, styles.secondaryText]}>Explore the route first</Text>
+      </Pressable>
+      <Text style={styles.hint}>Walk a demo house with all the prompts. Nothing uploads until you pair.</Text>
 
       <Pressable onPress={async () => { setShowServer((s) => !s); if (!server) setServer(await getBaseUrl()); }} style={{ marginTop: space.xl }}>
         <Text style={styles.link}>{showServer ? "Hide server address" : "Using a different server?"}</Text>
@@ -64,6 +70,9 @@ const styles = StyleSheet.create({
   inputSmall: { fontSize: 15, letterSpacing: 0, textAlign: "left", marginTop: space.sm },
   primary: { backgroundColor: colors.accent, paddingVertical: 16, borderRadius: radius.md, alignItems: "center", marginTop: space.lg },
   primaryText: { color: colors.accentInk, fontWeight: "700", fontSize: 16 },
+  secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.hairline, marginTop: space.md },
+  secondaryText: { color: colors.ink },
+  hint: { color: colors.inkFaint, fontSize: 12, marginTop: space.sm },
   disabled: { opacity: 0.5 },
   error: { color: colors.safety, marginTop: space.md, fontSize: 14 },
   link: { color: colors.inkSoft, textDecorationLine: "underline", fontSize: 13 },

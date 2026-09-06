@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { clearToken, getToken, me, ApiError } from "../lib/api";
-import { loadInspection, saveInspection, type Inspection } from "../lib/store";
+import { isDemo, loadInspection, saveInspection, startDemo, type Inspection } from "../lib/store";
 import { ROUTE } from "../lib/checklist";
 import { colors, radius, space } from "../lib/theme";
 
@@ -45,9 +45,22 @@ export default function Home() {
       </View>
 
       {paired === false && (
-        <Pressable style={styles.primary} onPress={() => router.push("/pair")}>
-          <Text style={styles.primaryText}>Connect to your dashboard</Text>
-        </Pressable>
+        <>
+          {current && isDemo(current) && !current.finishedAt ? (
+            <Pressable style={styles.card} onPress={() => router.push(`/inspect/${current.reportId}`)}>
+              <Text style={styles.cardLabel}>Demo in progress</Text>
+              <Text style={styles.cardTitle}>{current.address}</Text>
+              <Text style={styles.cardMeta}>{stops} of {ROUTE.length} stops recorded · nothing uploads in the demo</Text>
+              <Text style={styles.cardCta}>Continue →</Text>
+            </Pressable>
+          ) : null}
+          <Pressable style={styles.primary} onPress={() => router.push("/pair")}>
+            <Text style={styles.primaryText}>Connect to your dashboard</Text>
+          </Pressable>
+          <Pressable style={[styles.primary, styles.secondary]} onPress={async () => { const d = await startDemo(); router.push(`/inspect/${d.reportId}`); }}>
+            <Text style={[styles.primaryText, styles.secondaryText]}>Explore the route first</Text>
+          </Pressable>
+        </>
       )}
 
       {paired && (
