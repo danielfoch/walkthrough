@@ -1,0 +1,71 @@
+{
+  "generator": "Built-in image_gen",
+  "note": "AI-generated illustrative images for the marketing site and fictional sample report. The portrait hero uses the desktop hero as its visual reference.",
+  "assets": [
+    {
+      "file": "public/walk/hero-far.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nUnfinished basement mechanical room: water heater and furnace on the right, exposed joists above, one bare work light hung on the right casting warm light. Large empty shadowed space across the left half of the frame.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/walk/hero-far.jpg."
+    },
+    {
+      "file": "public/walk/hero-far-m.jpg",
+      "ratio": "portrait 2:3",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nSame unfinished basement mechanical room, same light, composed vertically: the water heater low and to the right, empty shadow across the upper half.\n\nOutput: one photorealistic image, portrait 2:3 aspect ratio. Asset public/walk/hero-far-m.jpg."
+    },
+    {
+      "file": "public/walk/hero-near.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nThe underside of floor joists and a galvanised heating duct, very close and soft, filling the top of the frame, falling to near-black at the bottom.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio. Asset public/walk/hero-near.jpg."
+    },
+    {
+      "file": "public/walk/evening.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nShot on the same phone, that evening: a kitchen table under one lamp, an open laptop with its screen dark, a paper checklist and a coffee mug, empty space across the right third.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio. Asset public/walk/evening.jpg."
+    },
+    {
+      "file": "public/walk/cover.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nThe same phone, from the street: a 1970s brick bungalow at golden hour, driveway on the left, sky in the upper right.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/walk/cover.jpg."
+    },
+    {
+      "file": "public/sample/frame-2.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nFrom a ladder at eave height: an asphalt shingle roof's south slope, heavy granule loss, curling shingle edges, exposed black mat in two spots.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-2.jpg."
+    },
+    {
+      "file": "public/sample/frame-1.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nKitchen counter beside the sink: a standard duplex outlet with no test/reset buttons, tile backsplash, empty counter space on the right.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-1.jpg."
+    },
+    {
+      "file": "public/sample/frame-3.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nBasement: the base of a gas water heater, the copper relief-valve discharge pipe streaked with white mineral staining, a wet drip mark on the concrete floor.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-3.jpg."
+    },
+    {
+      "file": "public/sample/frame-4.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nOutside along a foundation wall: soil sloping back toward the house, a shallow depression against the wall, downspout on the left.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-4.jpg."
+    },
+    {
+      "file": "public/sample/frame-5.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nAttic by flashlight: thin blown-in insulation with the tops of the joists showing through, rafters overhead.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-5.jpg."
+    },
+    {
+      "file": "public/sample/frame-6.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nA lower-level bedroom ceiling and upper wall by the door, plain painted drywall, nothing mounted on it.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-6.jpg."
+    },
+    {
+      "file": "public/sample/frame-7.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nA dining room window from inside: a single diagonal crack across the lower pane, daylight behind it.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-7.jpg."
+    },
+    {
+      "file": "public/sample/frame-8.jpg",
+      "ratio": "landscape 3:2",
+      "prompt": "Still frame from a handheld smartphone video, shot by a home inspector walking through a house. Available light only: a single work light or a window, deep shadow elsewhere. Slight handheld softness, mild wide-angle phone lens, natural white balance, honest imperfect surfaces, visible fine sensor grain. Muted realistic grade, no colour cast. No people's faces, nobody looking at camera, no text or overlays, no stock-photo styling, no HDR glow, no CGI, no illustration.\n\nFrom below: a deck's ledger board where it meets the house wall, nail heads visible, no bolts, joist hangers on the right.\n\nOutput: one photorealistic image, landscape 3:2 aspect ratio, 1536×1024. Asset public/sample/frame-8.jpg."
+    }
+  ]
+}

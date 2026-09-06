@@ -11,7 +11,7 @@ export function Phone({ className = "" }: { className?: string }) {
       <div className="phone__body">
         <div className="phone__screen">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="phone__view" src="/walk/hero-far.jpg" alt="" width={2400} height={1350} />
+          <img className="phone__view" src="/walk/hero-far.jpg" alt="" width={1536} height={1024} />
           <div className="phone__top">
             <span className="phone__rec"><i /> REC</span>
             <span className="phone__tc">{timecode(47)}</span>

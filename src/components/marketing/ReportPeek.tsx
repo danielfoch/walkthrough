@@ -42,7 +42,7 @@ export function ReportPeek() {
 
         <figure className="peek__cover" data-sc-parallax="-0.45">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/walk/cover.jpg" alt="" width={2400} height={1030} />
+          <img src="/walk/cover.jpg" alt="" width={1536} height={1024} />
         </figure>
 
         <div className="peek__grid">
