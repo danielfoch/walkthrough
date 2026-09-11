@@ -33,15 +33,21 @@ checks now return HTTP 200 for `/signin` and `/api/auth/providers`, and HTTP 307
 from `/dashboard` to `/signin`. The longer production alias
 `https://walkthrough-danielfoch-8525s-projects.vercel.app/signin` also returns 200.
 
-The project's integration list includes Resend and Clerk. Following the existing
-Resend integration opens the owner's `craftingclouds` workspace, which has a
-verified `craftingclouds.com` domain and two keys for other applications. No
-Walkthrough-specific key is listed. A new Resend signup is unnecessary if the
-owner chooses to use that workspace. The sender-domain choice and Walkthrough
-key configuration remain pending; email sign-in and report notifications have
-not been tested. The integration list and environment variable names alone do
-not prove the app is configured to use those services. The application code
-currently uses Auth.js with Resend, not Clerk.
+The owner replaced Walkthrough's Resend API key using the existing
+`craftingclouds` workspace, which has a verified `craftingclouds.com` domain.
+The next sign-in attempt reached Resend but failed with HTTP 403:
+`The example.com domain is not verified.` Walkthrough's `EMAIL_FROM` was then
+updated to `Walkthrough <walkthrough@craftingclouds.com>` for Production and
+Preview. No other project's settings or Resend keys were changed.
+
+Production deployment `4RJc7CerPMZUGDaHQ6fXs7gDGkGM`, still using the existing
+`main` commit `bd5784f`, reached Ready after that sender change. A sign-in
+submission to the owner's address then reached the "Check your email" page
+successfully. Inbox delivery, opening the link, authenticated access on iPhone,
+and report notifications remain to be verified. Existing Preview deployments
+need a new deployment to use the updated sender. The application code uses
+Auth.js with Resend; the presence of Clerk in the integration list does not
+mean it is used by Walkthrough.
 
 The fix branch adds a build check that rejects a Vercel deployment without a
 database URL. This prevents another apparently successful deployment with the
@@ -118,7 +124,8 @@ If checkout is in live mode, stop and correct the beta configuration before payi
 | Dedicated Neon Free database | Created and connected to Production and Preview |
 | Preview migrations and deployment | Passed at `2af9f6c`, deployment `GcGHsmaKGJUUUQ3sZ864LJann58j` |
 | Preview sign-in form | Rendered; preview requires Vercel authentication |
-| Resend email configuration | Existing workspace and verified domain found; Walkthrough key and sender choice pending |
+| Resend email configuration | Owner replaced the key; sender updated to the verified `craftingclouds.com` domain |
+| Production sign-in email request | Passed on deployment `4RJc7CerPMZUGDaHQ6fXs7gDGkGM`; reached "Check your email" |
 | Deployment check regression tests | Passed: 7 tests |
 | Web TypeScript check | Passed |
 | Local production build | Passed without database; this verifies compilation only |
