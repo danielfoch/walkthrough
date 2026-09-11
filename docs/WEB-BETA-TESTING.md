@@ -33,10 +33,15 @@ checks now return HTTP 200 for `/signin` and `/api/auth/providers`, and HTTP 307
 from `/dashboard` to `/signin`. The longer production alias
 `https://walkthrough-danielfoch-8525s-projects.vercel.app/signin` also returns 200.
 
-The owner also confirmed there is no Resend account for this project. Email
-sign-in and report notifications remain blocked on email service configuration.
-The environment settings list service keys, but their presence does not prove
-that working values have been supplied.
+The project's integration list includes Resend and Clerk. Following the existing
+Resend integration opens the owner's `craftingclouds` workspace, which has a
+verified `craftingclouds.com` domain and two keys for other applications. No
+Walkthrough-specific key is listed. A new Resend signup is unnecessary if the
+owner chooses to use that workspace. The sender-domain choice and Walkthrough
+key configuration remain pending; email sign-in and report notifications have
+not been tested. The integration list and environment variable names alone do
+not prove the app is configured to use those services. The application code
+currently uses Auth.js with Resend, not Clerk.
 
 The fix branch adds a build check that rejects a Vercel deployment without a
 database URL. This prevents another apparently successful deployment with the
@@ -113,7 +118,7 @@ If checkout is in live mode, stop and correct the beta configuration before payi
 | Dedicated Neon Free database | Created and connected to Production and Preview |
 | Preview migrations and deployment | Passed at `2af9f6c`, deployment `GcGHsmaKGJUUUQ3sZ864LJann58j` |
 | Preview sign-in form | Rendered; preview requires Vercel authentication |
-| Resend email configuration | Blocked: project account and sender domain not configured |
+| Resend email configuration | Existing workspace and verified domain found; Walkthrough key and sender choice pending |
 | Deployment check regression tests | Passed: 7 tests |
 | Web TypeScript check | Passed |
 | Local production build | Passed without database; this verifies compilation only |
