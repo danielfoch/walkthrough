@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, reports } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { createReportCheckout } from "@/lib/stripe";
 import { formatAddress } from "@/lib/domain";
+import { waitForUpload } from "@/lib/wait-for-upload";
 
 export const runtime = "nodejs";
 
@@ -12,12 +13,19 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
-  const [report] = await db.select().from(reports).where(eq(reports.id, id));
-  if (!report || report.userId !== user.id) {
+  const report = await waitForUpload(async () => {
+    const [ownedReport] = await db.select().from(reports)
+      .where(and(eq(reports.id, id), eq(reports.userId, user.id)));
+    return ownedReport;
+  });
+  if (!report) {
     return NextResponse.json({ error: "Report not found" }, { status: 404 });
   }
   if (!report.videoUrl) {
-    return NextResponse.json({ error: "Upload a walkthrough video first." }, { status: 400 });
+    return NextResponse.json(
+      { error: "The video upload has not been confirmed yet. Try continuing again in a moment." },
+      { status: 409 },
+    );
   }
   if (report.paidAt) {
     return NextResponse.json({ error: "This report is already paid for." }, { status: 400 });

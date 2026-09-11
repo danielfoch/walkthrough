@@ -55,6 +55,18 @@ same missing setting. The initial preview failed with that check before the
 database was connected. A successful build and a rendered form do not prove
 that email delivery or authenticated access works.
 
+The owner's subsequent browser run successfully signed in and uploaded a video.
+At 15:54:57.996 and 15:55:47.135 EDT, checkout returned HTTP 400 before the Blob
+completion callbacks arrived (255 ms and 221 ms later, respectively). The fix
+branch now waits up to 14 seconds for the owned report's video record before
+starting checkout. A timeout permits retry, and the form keeps the completed
+upload/report ID so retries do not create another report or upload the video again.
+Regression coverage includes a delayed callback, timeout, ownership filtering,
+unauthenticated requests, and already-paid reports. All 17 tests and the local
+production build passed. The production system check currently reports empty
+Stripe, AssemblyAI, and Anthropic credentials; payment and generation tests still
+need those project-specific settings.
+
 ## Restore sign-in
 
 1. Database provisioning is complete: use the connected `walkthrough-db` resource
@@ -126,7 +138,7 @@ If checkout is in live mode, stop and correct the beta configuration before payi
 | Preview sign-in form | Rendered; preview requires Vercel authentication |
 | Resend email configuration | Owner replaced the key; sender updated to the verified `craftingclouds.com` domain |
 | Production sign-in email request | Passed on deployment `4RJc7CerPMZUGDaHQ6fXs7gDGkGM`; reached "Check your email" |
-| Deployment check regression tests | Passed: 7 tests |
+| Deployment and upload/checkout regression tests | Passed: 17 tests |
 | Web TypeScript check | Passed |
 | Local production build | Passed without database; this verifies compilation only |
 | Real email sign-in on iPhone | Not run |
