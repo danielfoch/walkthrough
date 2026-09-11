@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { upload } from "@vercel/blob/client";
+import { checkoutUrl } from "@/lib/checkout-response";
 
 type Phase = "form" | "creating" | "uploading" | "checkout" | "error";
 
@@ -60,13 +61,12 @@ export function NewReportForm() {
         // Keep this report if checkout needs a retry. Uploading again would
         // create a duplicate report and hit the same callback race.
         setUploadedReportId(id);
+        setProgress(100);
       }
 
       setPhase("checkout");
       const checkout = await fetch(`/api/reports/${id}/checkout`, { method: "POST" });
-      if (!checkout.ok) throw new Error((await checkout.json()).error ?? "Could not start checkout.");
-      const { url } = (await checkout.json()) as { url: string };
-      window.location.href = url;
+      window.location.href = await checkoutUrl(checkout);
     } catch (err) {
       setPhase("error");
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -163,20 +163,21 @@ export function NewReportForm() {
         </div>
       </fieldset>
 
-      {phase === "uploading" && (
+      {(phase === "uploading" || uploadedReportId) && (
         <div>
           <div className="flex justify-between text-[12.5px] text-[var(--color-ink-soft)]">
-            <span>Uploading</span>
+            <span>{uploadedReportId ? "Upload complete" : "Uploading"}</span>
             <span className="tabular-nums">{progress.toFixed(0)}%</span>
           </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--color-rule)]">
+          <div role="progressbar" aria-label="Video upload" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+            className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--color-rule)]">
             <div
               className="h-full rounded-full bg-[var(--color-ink)] transition-[width] duration-200"
               style={{ width: `${progress}%` }}
             />
           </div>
           <p className="mt-2 text-[12px] text-[var(--color-ink-faint)]">
-            Keep this tab open until the upload finishes.
+            {uploadedReportId ? "Your video is saved." : "Keep this tab open until the upload finishes."}
           </p>
         </div>
       )}

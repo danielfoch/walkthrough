@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { checkoutUrl } from "@/lib/checkout-response";
 
 export function PayButton({ reportId }: { reportId: string }) {
   const [busy, setBusy] = useState(false);
@@ -11,9 +12,7 @@ export function PayButton({ reportId }: { reportId: string }) {
     setError(null);
     try {
       const res = await fetch(`/api/reports/${reportId}/checkout`, { method: "POST" });
-      const data = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !data.url) throw new Error(data.error ?? "Could not start checkout.");
-      window.location.href = data.url;
+      window.location.href = await checkoutUrl(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setBusy(false);
@@ -29,7 +28,7 @@ export function PayButton({ reportId }: { reportId: string }) {
       >
         {busy ? "Opening checkout…" : "Pay and generate report"}
       </button>
-      {error && <p className="mt-2 text-[13px] text-[var(--color-sev-safety)]">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[13px] text-[var(--color-sev-safety)]">{error}</p>}
     </div>
   );
 }

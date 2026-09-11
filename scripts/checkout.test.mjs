@@ -21,7 +21,7 @@ function loadSource(path, dependencies = {}) {
 const { reports } = loadSource("../src/lib/db/schema.ts");
 const domain = loadSource("../src/lib/domain.ts");
 
-function fixture({ signedIn = true, exists = true, uploaded = false, paid = false } = {}) {
+function fixture({ signedIn = true, exists = true, uploaded = false, paid = false, checkoutError } = {}) {
   let row = {
     id: "report-1", userId: "inspector-1", status: "draft",
     propertyAddress: "42 Test Street", videoUrl: uploaded ? "https://storage.example/video.mp4" : null,
@@ -48,6 +48,7 @@ function fixture({ signedIn = true, exists = true, uploaded = false, paid = fals
       assert.ok(row.videoUrl, "payment must not start before the callback records the video");
       assert.equal(args.reportId, "report-1");
       checkoutCalls++;
+      if (checkoutError) throw checkoutError;
       return { id: "cs_test_fixture", url: "https://checkout.stripe.com/test-fixture" };
     } },
   });
@@ -108,5 +109,23 @@ test("checkout times out with a retryable response without starting payment", as
   }
   assert.equal((await pending).status, 409);
   assert.equal(f.checkoutCalls, 0);
+  assert.equal(f.saved, undefined);
+});
+
+test("missing payment configuration returns a readable JSON error without changing the report", async () => {
+  const f = fixture({ uploaded: true, checkoutError: new Error("Missing required environment variable: STRIPE_SECRET_KEY") });
+  const response = await f.run();
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /payment.*set up/i);
+  assert.equal(f.saved, undefined);
+});
+
+test("unexpected payment failures return JSON without exposing provider details", async () => {
+  const f = fixture({ uploaded: true, checkoutError: new Error("Internal payment-provider credentials failure") });
+  const response = await f.run();
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.match(body.error, /payment/i);
+  assert.doesNotMatch(body.error, /credentials/);
   assert.equal(f.saved, undefined);
 });

@@ -9,7 +9,24 @@ import { waitForUpload } from "@/lib/wait-for-upload";
 export const runtime = "nodejs";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  try {
+    return await startCheckout((await params).id);
+  } catch (error) {
+    const missingPaymentKey = error instanceof Error &&
+      error.message === "Missing required environment variable: STRIPE_SECRET_KEY";
+    console.error("checkout: failed", {
+      reason: missingPaymentKey ? "STRIPE_SECRET_KEY is missing" : "Unable to create checkout",
+      type: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json({
+      error: missingPaymentKey
+        ? "Payments are not set up for this beta yet. Your video is saved. Please contact the app owner."
+        : "Payment could not be started. Please try again in a moment.",
+    }, { status: missingPaymentKey ? 503 : 500 });
+  }
+}
+
+async function startCheckout(id: string) {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
