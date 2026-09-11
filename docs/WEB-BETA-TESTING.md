@@ -3,30 +3,52 @@
 The beta runs in Safari on an iPhone. The phone uploads a recorded MP4/MOV video
 through the website. Expo and an Apple Developer membership are not required.
 
-## Confirmed blocker — September 11, 2026
+## Configuration status — September 11, 2026
 
-The public homepage and `/api/checklist` respond with HTTP 200. `/signin`,
-`/api/auth/providers`, and the dashboard respond with HTTP 500. Vercel's runtime
-logs for the public production domain identify the cause:
+The original public deployment served the homepage and `/api/checklist`, but
+`/signin`, `/api/auth/providers`, and the dashboard returned HTTP 500. Vercel's
+runtime logs identified the cause:
 
 ```text
 Error: Missing required environment variable: DATABASE_URL
 ```
 
-The project has a connected `walkthrough-media` Blob store, but no connected
-database. The environment settings list `DATABASE_URL` and the other service
-keys; the presence of a name does not prove a nonempty value reaches a deployment.
-The intended database must be identified before connecting it or running migrations.
+The owner confirmed that Walkthrough needed a new database. A dedicated Neon
+database, `walkthrough-db` (`summer-field-14465445`), has now been created on the
+Free plan in Washington, D.C. (`iad1`) and connected to Production and Preview.
+The unusable `DATABASE_URL` setting was replaced by the Neon integration's
+connection settings. Automatic database branching was enabled for Preview.
+The existing `walkthrough-media` Blob store remains connected.
+
+Preview deployment `GcGHsmaKGJUUUQ3sZ864LJann58j`, at commit `2af9f6c`, completed
+successfully after the connection. Its build logs confirm
+`migrate: schema is up to date (1165 ms).` The sign-in form rendered in a browser
+signed in to Vercel. Anonymous requests to this preview are redirected to Vercel
+authentication; it is not yet a public beta URL.
+
+Production was redeployed from its existing `main` commit `bd5784f` as
+`21g5pP1sdpuYYjAymojdwBEabvxd` to pick up the new database configuration. No
+branch merge was performed. At `https://walkthrough-plum-mu.vercel.app`, anonymous
+checks now return HTTP 200 for `/signin` and `/api/auth/providers`, and HTTP 307
+from `/dashboard` to `/signin`. The longer production alias
+`https://walkthrough-danielfoch-8525s-projects.vercel.app/signin` also returns 200.
+
+The owner also confirmed there is no Resend account for this project. Email
+sign-in and report notifications remain blocked on email service configuration.
+The environment settings list service keys, but their presence does not prove
+that working values have been supplied.
 
 The fix branch adds a build check that rejects a Vercel deployment without a
 database URL. This prevents another apparently successful deployment with the
-same missing setting; it does not configure the live database or prove sign-in.
+same missing setting. The initial preview failed with that check before the
+database was connected. A successful build and a rendered form do not prove
+that email delivery or authenticated access works.
 
 ## Restore sign-in
 
-1. Connect the database intended for Walkthrough and supply its connection string
-   as `DATABASE_URL` in the target Vercel environment. Do not reuse another app's
-   database just because it is listed in the same team.
+1. Database provisioning is complete: use the connected `walkthrough-db` resource
+   and its injected `DATABASE_URL`. Do not reuse another app's database just
+   because it is listed in the same team.
 2. Confirm `AUTH_SECRET`, `RESEND_API_KEY`, and `EMAIL_FROM` have actual values.
    The sender domain must be verified in the intended Resend account. Avoid
    changing an existing working `AUTH_SECRET`, which can invalidate sessions.
@@ -86,7 +108,12 @@ If checkout is in live mode, stop and correct the beta configuration before payi
 | Check | Status |
 | --- | --- |
 | Public homepage and checklist response | Passed on September 11, 2026 |
-| Production sign-in and dashboard | Blocked: missing effective `DATABASE_URL` |
+| Production sign-in and provider routes | HTTP 200 after configuration redeployment |
+| Signed-out production dashboard | HTTP 307 to `/signin` |
+| Dedicated Neon Free database | Created and connected to Production and Preview |
+| Preview migrations and deployment | Passed at `2af9f6c`, deployment `GcGHsmaKGJUUUQ3sZ864LJann58j` |
+| Preview sign-in form | Rendered; preview requires Vercel authentication |
+| Resend email configuration | Blocked: project account and sender domain not configured |
 | Deployment check regression tests | Passed: 7 tests |
 | Web TypeScript check | Passed |
 | Local production build | Passed without database; this verifies compilation only |
