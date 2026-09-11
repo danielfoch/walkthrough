@@ -81,11 +81,16 @@ Leave `NEXT_PUBLIC_APP_URL` unset on Vercel — it derives the origin from
 
 ## 5. Database schema — automatic
 
-Migrations apply themselves twice over: during the build (`scripts/migrate.ts`)
-and again on every server cold start (`src/instrumentation.ts`). The second
-path exists because a `DATABASE_URL` marked *sensitive* in Vercel is not
-visible to the build, only to the runtime. Either way there is nothing to run
-by hand, and the schema can't drift from the code that's shipped.
+Migrations run during the build (`scripts/migrate.ts`) and again on every server
+cold start (`src/instrumentation.ts`). Vercel provides sensitive variables to
+both builds and functions; their values are hidden in the dashboard, not from
+the application.
+
+A Vercel build now stops if `DATABASE_URL` is missing or empty. Connect the
+intended Neon database and set its real connection string for the deployment's
+environment before retrying. A variable name appearing in the dashboard does
+not prove that the running app has a usable value. Changes take effect on a new
+deployment. Local UI builds can still run without a database.
 
 ---
 
