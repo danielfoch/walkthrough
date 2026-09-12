@@ -36,16 +36,19 @@ export function FindingCard({
       <div className="grid gap-0 sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
         {/* Photograph */}
         {hero ? (
+          <div className="space-y-1 bg-[var(--color-rule-soft)]">
+          {photos.map((photo, photoIndex) => (
           <button
+            key={photo.id}
             type="button"
-            onClick={() => onOpenPhoto(hero.id)}
-            className="group relative block aspect-[4/3] w-full overflow-hidden bg-[var(--color-rule-soft)] sm:aspect-auto sm:h-full"
-            aria-label={`Enlarge photo for ${finding.title}`}
+            onClick={() => onOpenPhoto(photo.id)}
+            className={`group relative block aspect-[4/3] w-full overflow-hidden bg-[var(--color-rule-soft)] ${photos.length === 1 ? "sm:aspect-auto sm:h-full" : ""}`}
+            aria-label={`Enlarge photo ${photoIndex + 1} of ${photos.length} for ${finding.title}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={hero.posterUrl ?? hero.url}
-              alt={hero.caption ?? finding.title}
+              src={photo.posterUrl ?? photo.url}
+              alt={photo.caption ?? finding.title}
               loading={index < 3 ? "eager" : "lazy"}
               className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
             />
@@ -55,12 +58,9 @@ export function FindingCard({
               </svg>
               Enlarge
             </span>
-            {photos.length > 1 && (
-              <span className="absolute top-2 right-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                +{photos.length - 1}
-              </span>
-            )}
           </button>
+          ))}
+          </div>
         ) : (
           <div className="flex aspect-[4/3] w-full items-center justify-center bg-[var(--color-rule-soft)] text-[var(--color-ink-faint)] sm:aspect-auto sm:h-full">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">

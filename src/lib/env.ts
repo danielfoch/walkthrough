@@ -24,6 +24,11 @@ export const env = {
   get appUrl() {
     return (
       process.env.NEXT_PUBLIC_APP_URL ||
+      // Preview databases can have their own report state. Emails and callbacks
+      // must return to the deployment that made the change.
+      (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : null) ||
       (process.env.VERCEL_PROJECT_PRODUCTION_URL
         ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
         : null) ||

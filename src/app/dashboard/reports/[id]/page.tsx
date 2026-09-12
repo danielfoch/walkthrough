@@ -12,6 +12,7 @@ import { PayButton } from "./PayButton";
 import { RetryButton } from "./RetryButton";
 import { PublishButton } from "./PublishButton";
 import { ReportEditor } from "./ReportEditor";
+import { ReportEditingState } from "./ReportEditingState";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
   for (const f of findingRows) counts[f.severity] = (counts[f.severity] ?? 0) + 1;
 
   return (
-    <>
+    <ReportEditingState>
       {inFlight && <StatusPoller />}
 
       <Link href="/dashboard" className="text-[12.5px] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]">
@@ -168,7 +169,7 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
           <ReportEditor reportId={report.id} analysis={report.analysis} findings={findingRows} media={mediaRows} />
         </>
       )}
-    </>
+    </ReportEditingState>
   );
 }
 

@@ -3,13 +3,83 @@
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db, reports, findings } from "@/lib/db";
-import { SEVERITIES, COST_BANDS, type Report, type ReportAnalysis } from "@/lib/db/schema";
+import { head } from "@vercel/blob";
+import { db, reports, findings, media } from "@/lib/db";
+import { SEVERITIES, COST_BANDS, type MediaItem, type Report, type ReportAnalysis } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { SECTION_KEYS } from "@/lib/domain";
 import { publishReport as publishInPipeline } from "@/lib/pipeline";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+
+function revalidateReport(report: Report) {
+  revalidatePath(`/dashboard/reports/${report.id}`);
+  revalidatePath(`/dashboard/reports/${report.id}/preview`);
+  revalidatePath(`/r/${report.slug}`);
+}
+
+/** One statement validates the entire set and writes all positions atomically. */
+export async function reorderFindings(reportId: string, raw: string[]): Promise<ActionResult> {
+  const parsed = z.array(z.string().min(1)).min(1).max(1000).safeParse(raw);
+  if (!parsed.success || new Set(parsed.data).size !== parsed.data.length) {
+    return { ok: false, error: "Include every finding exactly once." };
+  }
+  const guard = await editableReport(reportId);
+  if (!guard.ok) return guard;
+  const ids = parsed.data;
+  const result = await db.execute(sql`
+    with requested as (
+      select id, (position - 1)::int as position
+      from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) with ordinality as item(id, position)
+    ), valid as (
+      select 1 where
+        (select count(*) from finding where report_id = ${reportId}) = ${ids.length}
+        and (select count(*) from finding f join requested r on f.id = r.id where f.report_id = ${reportId}) = ${ids.length}
+    )
+    update finding f set order_index = r.position
+    from requested r, valid
+    where f.id = r.id and f.report_id = ${reportId}
+    returning f.id
+  `);
+  if (result.rows.length !== ids.length) {
+    return { ok: false, error: "The findings changed in another window. Reload the report before reordering again." };
+  }
+  revalidateReport(guard.report);
+  return { ok: true };
+}
+
+/** Attach only a verified blob from this finding's authorized upload directory. */
+export async function attachFindingPhoto(
+  reportId: string, findingId: string, pathname: string,
+): Promise<ActionResult & { photo?: MediaItem }> {
+  const guard = await editableReport(reportId);
+  if (!guard.ok) return guard;
+  const [finding] = await db.select({ id: findings.id }).from(findings)
+    .where(and(eq(findings.id, findingId), eq(findings.reportId, reportId)));
+  const prefix = `finding-photos/${reportId}/${findingId}/`;
+  if (!finding || typeof pathname !== "string" || !pathname.startsWith(prefix) ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(pathname.slice(prefix.length))) {
+    return { ok: false, error: "This photo doesn't belong to this finding." };
+  }
+  try {
+    const blob = await head(pathname);
+    if (blob.pathname !== pathname || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(blob.contentType) ||
+        blob.size <= 0 || blob.size > 10 * 1024 * 1024) {
+      return { ok: false, error: "Choose a JPG, PNG, WebP or GIF photo up to 10 MB." };
+    }
+    // The storage path is the idempotency key if the client retries after a lost response.
+    const id = `upload:${pathname}`;
+    await db.insert(media).values({
+      id, reportId, findingId, type: "image", source: "upload", url: blob.url, pathname: blob.pathname,
+      orderIndex: sql`(select coalesce(max(order_index), -1) + 1 from media where finding_id = ${findingId})`,
+    }).onConflictDoNothing({ target: media.id });
+    const [photo] = await db.select().from(media).where(eq(media.id, id));
+    revalidateReport(guard.report);
+    return { ok: true, photo };
+  } catch {
+    return { ok: false, error: "Couldn't save this photo. Check your connection and retry." };
+  }
+}
 
 const EDITABLE = new Set(["review", "ready"]);
 

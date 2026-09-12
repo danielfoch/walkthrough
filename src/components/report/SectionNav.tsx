@@ -2,16 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { SECTIONS } from "@/lib/domain";
+import { findingSections } from "@/lib/finding-order";
 import type { Finding } from "@/lib/db/schema";
 
 /** Desktop-only table of contents that tracks the section in view. */
 export function SectionNav({ findings }: { findings: Finding[] }) {
   const [activeId, setActiveId] = useState<string | null>(null);
 
-  const present = SECTIONS.map((s) => ({
-    ...s,
-    count: findings.filter((f) => f.section === s.key).length,
-  })).filter((s) => s.count > 0);
+  const present = findingSections(findings).map((group) => ({
+    key: group.key,
+    label: `${SECTIONS.find((s) => s.key === group.section)?.label ?? "Other"}${group.continued ? " (continued)" : ""}`,
+    count: group.items.length,
+  }));
+  const anchors = present.map((s) => s.key).join(",");
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -29,7 +32,7 @@ export function SectionNav({ findings }: { findings: Finding[] }) {
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [present.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (present.length < 2) return null;
 
