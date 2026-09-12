@@ -1,11 +1,10 @@
 /**
  * Runs once per server instance, before any request is handled.
  *
- * Migrations also run at build time (scripts/migrate.ts), but a project whose
- * DATABASE_URL is marked *sensitive* on Vercel doesn't expose it to the build —
- * only to the runtime. This makes the schema exist no matter how the variable
- * was created: the first request to a fresh deployment finds the tables ready,
- * and sign-in (which needs them) never 500s on a cold database.
+ * Migrations also run at build time (scripts/migrate.ts). This runtime check
+ * is a second opportunity to apply pending migrations before serving requests.
+ * Vercel supplies configured sensitive variables to both builds and functions;
+ * marking DATABASE_URL sensitive does not replace setting a real value.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;

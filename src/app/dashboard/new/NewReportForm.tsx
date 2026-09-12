@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { upload } from "@vercel/blob/client";
+import { checkoutUrl } from "@/lib/checkout-response";
 
 type Phase = "form" | "creating" | "uploading" | "checkout" | "error";
 
@@ -17,6 +18,7 @@ export function NewReportForm() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [uploadedReportId, setUploadedReportId] = useState<string | null>(null);
 
   const busy = phase === "creating" || phase === "uploading" || phase === "checkout";
 
@@ -24,7 +26,7 @@ export function NewReportForm() {
     e.preventDefault();
     setError(null);
 
-    if (!file) {
+    if (!file && !uploadedReportId) {
       setError("Choose your walkthrough video first.");
       return;
     }
@@ -33,32 +35,38 @@ export function NewReportForm() {
     const payload = Object.fromEntries(fd.entries());
 
     try {
-      setPhase("creating");
-      const created = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!created.ok) throw new Error((await created.json()).error ?? "Could not create the report.");
-      const { id } = (await created.json()) as { id: string };
+      let id = uploadedReportId;
+      if (!id && file) {
+        setPhase("creating");
+        const created = await fetch("/api/reports", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!created.ok) throw new Error((await created.json()).error ?? "Could not create the report.");
+        const report = (await created.json()) as { id: string };
+        id = report.id;
 
-      // Straight to blob storage from the browser — the file never passes
-      // through a serverless function, so size is limited by the plan, not by
-      // the 4.5 MB request body cap.
-      setPhase("uploading");
-      await upload(`walkthroughs/${id}/${file.name}`, file, {
-        access: "public",
-        handleUploadUrl: "/api/blob/upload",
-        clientPayload: id,
-        multipart: true,
-        onUploadProgress: ({ percentage }) => setProgress(percentage),
-      });
+        // Straight to blob storage from the browser — the file never passes
+        // through a serverless function, so size is limited by the plan, not by
+        // the 4.5 MB request body cap.
+        setPhase("uploading");
+        await upload(`walkthroughs/${id}/${file.name}`, file, {
+          access: "public",
+          handleUploadUrl: "/api/blob/upload",
+          clientPayload: id,
+          multipart: true,
+          onUploadProgress: ({ percentage }) => setProgress(percentage),
+        });
+        // Keep this report if checkout needs a retry. Uploading again would
+        // create a duplicate report and hit the same callback race.
+        setUploadedReportId(id);
+        setProgress(100);
+      }
 
       setPhase("checkout");
       const checkout = await fetch(`/api/reports/${id}/checkout`, { method: "POST" });
-      if (!checkout.ok) throw new Error((await checkout.json()).error ?? "Could not start checkout.");
-      const { url } = (await checkout.json()) as { url: string };
-      window.location.href = url;
+      window.location.href = await checkoutUrl(checkout);
     } catch (err) {
       setPhase("error");
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -67,7 +75,7 @@ export function NewReportForm() {
 
   return (
     <form onSubmit={onSubmit} className="mt-8 max-w-lg space-y-6">
-      <fieldset disabled={busy} className="space-y-5">
+      <fieldset disabled={busy || !!uploadedReportId} className="space-y-5">
         <div>
           <label className={label} htmlFor="propertyAddress">
             Property address
@@ -155,20 +163,21 @@ export function NewReportForm() {
         </div>
       </fieldset>
 
-      {phase === "uploading" && (
+      {(phase === "uploading" || uploadedReportId) && (
         <div>
           <div className="flex justify-between text-[12.5px] text-[var(--color-ink-soft)]">
-            <span>Uploading</span>
+            <span>{uploadedReportId ? "Upload complete" : "Uploading"}</span>
             <span className="tabular-nums">{progress.toFixed(0)}%</span>
           </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--color-rule)]">
+          <div role="progressbar" aria-label="Video upload" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+            className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--color-rule)]">
             <div
               className="h-full rounded-full bg-[var(--color-ink)] transition-[width] duration-200"
               style={{ width: `${progress}%` }}
             />
           </div>
           <p className="mt-2 text-[12px] text-[var(--color-ink-faint)]">
-            Keep this tab open until the upload finishes.
+            {uploadedReportId ? "Your video is saved." : "Keep this tab open until the upload finishes."}
           </p>
         </div>
       )}
@@ -176,6 +185,12 @@ export function NewReportForm() {
       {error && (
         <p role="alert" className="text-[13px] text-[var(--color-sev-safety)]">
           {error}
+        </p>
+      )}
+
+      {error && uploadedReportId && (
+        <p className="text-[13px] text-[var(--color-ink-soft)]">
+          Your video is uploaded. Continue again to retry payment, or find this report in your dashboard.
         </p>
       )}
 

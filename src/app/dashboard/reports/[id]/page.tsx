@@ -26,6 +26,9 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
   const copy = STATUS_COPY[report.status] ?? { label: report.status, detail: "", pct: 0 };
   const inFlight = IN_FLIGHT.has(report.status);
   const editable = report.status === "review" || report.status === "ready";
+  const beforeProcessing = ["draft", "uploaded", "awaiting_payment"].includes(report.status);
+  const progress = beforeProcessing ? (report.videoUrl ? 100 : 0) : copy.pct;
+  const progressLabel = beforeProcessing ? "Video upload" : "Report progress";
 
   const [findingRows, mediaRows] = editable
     ? await Promise.all([
@@ -82,11 +85,18 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
           </p>
 
           {report.status !== "failed" && (
-            <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[var(--color-rule)]">
-              <div
-                className="h-full rounded-full bg-[var(--color-ink)] transition-[width] duration-500"
-                style={{ width: `${copy.pct}%` }}
-              />
+            <div className="mt-4">
+              <div className="mb-1.5 flex justify-between text-[12.5px] text-[var(--color-ink-soft)]">
+                <span>{progressLabel}</span>
+                {beforeProcessing && <span>{report.videoUrl ? "Complete · 100%" : "Not started"}</span>}
+              </div>
+              <div role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+                className="h-1.5 overflow-hidden rounded-full bg-[var(--color-rule)]">
+                <div
+                  className="h-full rounded-full bg-[var(--color-ink)] transition-[width] duration-500"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
             </div>
           )}
 
