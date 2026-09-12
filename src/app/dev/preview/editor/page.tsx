@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { makeFixture } from "@/lib/dev/fixtures";
 import { ReportEditor } from "@/app/dashboard/reports/[id]/ReportEditor";
+import { ReportEditingState } from "@/app/dashboard/reports/[id]/ReportEditingState";
 
 export const metadata = { title: "Editor preview", robots: { index: false } };
 
@@ -10,7 +11,9 @@ export default function EditorPreview() {
   const { report, findingRows, mediaRows } = makeFixture();
   return (
     <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
-      <ReportEditor reportId={report.id} analysis={report.analysis} findings={findingRows} media={mediaRows} />
+      <ReportEditingState>
+        <ReportEditor reportId={report.id} analysis={report.analysis} findings={findingRows} media={mediaRows} />
+      </ReportEditingState>
     </main>
   );
 }

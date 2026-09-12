@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { FindingCard } from "./FindingCard";
 import { Lightbox, type LightboxImage } from "./Lightbox";
 import { SEVERITY_DOT } from "./SeverityChip";
-import { SECTIONS, SEVERITY_META, severityRank } from "@/lib/domain";
+import { SECTIONS, SEVERITY_META } from "@/lib/domain";
+import { findingSections } from "@/lib/finding-order";
 import { SEVERITIES, type Finding, type MediaItem, type Severity } from "@/lib/db/schema";
 
 export function ReportBody({
@@ -35,11 +36,6 @@ export function ReportBody({
     return c;
   }, [findings]);
 
-  const visible = useMemo(
-    () => (active.size === 0 ? findings : findings.filter((f) => active.has(f.severity))),
-    [findings, active],
-  );
-
   const openPhoto = (mediaId: string) => {
     const i = lightboxImages.findIndex((img) => img.id === mediaId);
     setLightboxIndex(i >= 0 ? i : 0);
@@ -54,13 +50,13 @@ export function ReportBody({
     });
 
   const grouped = useMemo(() => {
-    return SECTIONS.map((section) => ({
-      ...section,
-      items: visible
-        .filter((f) => f.section === section.key)
-        .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.orderIndex - b.orderIndex),
-    })).filter((s) => s.items.length > 0);
-  }, [visible]);
+    return findingSections(findings).map((group) => ({
+      ...group,
+      items: active.size === 0 ? group.items : group.items.filter((f) => active.has(f.severity)),
+      label: SECTIONS.find((section) => section.key === group.section)?.label ?? "Other",
+      blurb: SECTIONS.find((section) => section.key === group.section)?.blurb,
+    })).filter((group) => group.items.length > 0);
+  }, [findings, active]);
 
   // Built from the grouped order, not the raw finding order, so paging through
   // the lightbox follows the same sequence the reader sees on the page.
@@ -130,7 +126,7 @@ export function ReportBody({
               <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-[var(--color-rule)] pb-2.5">
                 <div>
                   <h2 className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
-                    {section.label}
+                    {section.label}{section.continued ? " (continued)" : ""}
                   </h2>
                   <p className="mt-0.5 text-[12.5px] text-[var(--color-ink-faint)]">{section.blurb}</p>
                 </div>
@@ -145,7 +141,7 @@ export function ReportBody({
                     key={f.id}
                     finding={f}
                     media={mediaByFinding.get(f.id) ?? []}
-                    index={i}
+                    index={section.offset + i}
                     onOpenPhoto={openPhoto}
                   />
                 ))}

@@ -1,7 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { FindingPhotos } from "./FindingPhotos";
+import { SortableFinding, FindingDragPreview } from "./SortableFinding";
+import { useEditingBlock, useReportEditing } from "./ReportEditingState";
 import { SECTIONS, SEVERITY_META, COST_BAND_LABEL, formatTimecode } from "@/lib/domain";
 import { SEVERITIES, COST_BANDS, type Finding, type MediaItem, type ReportAnalysis } from "@/lib/db/schema";
 import { SEVERITY_DOT } from "@/components/report/SeverityChip";
@@ -10,6 +15,7 @@ import {
   deleteFinding,
   updateAnalysis,
   updateFinding,
+  reorderFindings,
   type ActionResult,
   type AnalysisInput,
   type FindingInput,
@@ -191,7 +197,7 @@ function AnalysisEditor({ reportId, initial }: { reportId: string; initial: Repo
 /* Finding editor                                                      */
 /* ------------------------------------------------------------------ */
 
-function FindingEditor({ finding, media }: { finding: Finding; media: MediaItem[] }) {
+function FindingEditor({ finding, media, reordering }: { finding: Finding; media: MediaItem[]; reordering: boolean }) {
   const router = useRouter();
   const toDraft = (f: Finding): FindingInput => ({
     id: f.id,
@@ -207,7 +213,6 @@ function FindingEditor({ finding, media }: { finding: Finding; media: MediaItem[
   const [draft, setDraft] = useState<FindingInput>(() => toDraft(finding));
   const { state, error, flush } = useAutosave(draft, updateFinding);
   const [deleting, setDeleting] = useState(false);
-  const photo = media.find((m) => m.url);
 
   const set = <K extends keyof FindingInput>(k: K, v: FindingInput[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -226,8 +231,10 @@ function FindingEditor({ finding, media }: { finding: Finding; media: MediaItem[
     <article
       id={`edit-${finding.id}`}
       onBlur={() => flush(draft)}
-      className={`rounded-xl border border-[var(--color-rule)] bg-[var(--color-paper)] transition ${deleting ? "opacity-40" : ""}`}
+      className={`rounded-xl border bg-[var(--color-paper)] transition ${reordering ? "border-dashed border-[var(--color-accent)] ring-1 ring-[var(--color-accent)]/15" : "border-[var(--color-rule)]"} ${deleting ? "opacity-40" : ""}`}
     >
+      {reordering && <div className="flex items-center gap-2 border-b border-[var(--color-rule-soft)] px-5 py-2 text-[11px] font-medium text-[var(--color-accent)]" aria-hidden><span className="text-base">⠿</span> Drag to reorder</div>}
+      <div inert={reordering} className={reordering ? "pointer-events-none" : undefined}>
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-rule-soft)] px-4 py-2.5 sm:px-5">
         <span className={`h-2 w-2 shrink-0 rounded-full ${SEVERITY_DOT[draft.severity]}`} aria-hidden />
         <select
@@ -288,20 +295,7 @@ function FindingEditor({ finding, media }: { finding: Finding; media: MediaItem[
       </div>
 
       <div className="grid gap-4 p-4 sm:grid-cols-[112px_minmax(0,1fr)] sm:p-5">
-        <div>
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={photo.posterUrl ?? photo.url}
-              alt=""
-              className="aspect-[4/3] w-full rounded-md object-cover ring-1 ring-[var(--color-rule)]"
-            />
-          ) : (
-            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-md bg-[var(--color-rule-soft)] text-[11px] text-[var(--color-ink-faint)]">
-              No photo
-            </div>
-          )}
-        </div>
+        <FindingPhotos reportId={finding.reportId} findingId={finding.id} media={media} disabled={reordering || deleting} />
 
         <div className="min-w-0 space-y-3">
           <input
@@ -337,6 +331,7 @@ function FindingEditor({ finding, media }: { finding: Finding; media: MediaItem[
           )}
         </div>
       </div>
+      </div>
     </article>
   );
 }
@@ -358,6 +353,34 @@ export function ReportEditor({
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const savingRef = useRef(false);
+  const [order, setOrder] = useState<string[] | null>(null);
+  const orderSource = useRef(findings);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderSaved, setOrderSaved] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const { reason } = useReportEditing();
+  useEditingBlock("finding-order", reordering ? (savingOrder ? "Wait for the finding order to save." : "Finish reordering before publishing.") : null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const findingMap = new Map(findings.map(f => [f.id, f]));
+  const ordered = order
+    ? [...order.flatMap(id => findingMap.get(id) ? [findingMap.get(id)!] : []), ...findings.filter(f => !order.includes(f.id))]
+    : findings;
+  const ids = ordered.map(f => f.id);
+  const activeFinding = activeId ? findingMap.get(activeId) : null;
+  useEffect(() => {
+    // A successful server action refreshes these rows. Release the optimistic
+    // order so later changes from another window also appear in this editor.
+    if (order && !savingOrder && !orderError && findings !== orderSource.current) setOrder(null);
+  }, [findings, order, savingOrder, orderError]);
+  const control = "rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--color-ink-soft)] transition hover:border-[var(--color-ink-faint)] hover:text-[var(--color-ink)] disabled:opacity-60";
 
   const byFinding = new Map<string, MediaItem[]>();
   for (const m of media) {
@@ -367,12 +390,40 @@ export function ReportEditor({
 
   async function add() {
     setAdding(true);
-    const r = await createFinding(reportId);
-    setAdding(false);
-    if (!r.ok) return alert(r.error);
-    router.refresh();
-    // Land on the new card once the refreshed tree has rendered it.
-    setTimeout(() => document.getElementById(`edit-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350);
+    try {
+      const r = await createFinding(reportId);
+      if (!r.ok) return alert(r.error);
+      router.refresh();
+      setTimeout(() => document.getElementById(`edit-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350);
+    } catch { alert("Couldn't add a finding. Check your connection and try again."); }
+    finally { setAdding(false); }
+  }
+
+  async function saveOrder(next: string[]) {
+    if (savingRef.current) return;
+    orderSource.current = findings;
+    savingRef.current = true;
+    setSavingOrder(true);
+    setOrderError(null);
+    setOrderSaved(false);
+    try {
+      const result = await reorderFindings(reportId, next);
+      if (!result.ok) setOrderError(result.error);
+      else setOrderSaved(true);
+    } catch { setOrderError("Couldn't save the order. Check your connection and retry."); }
+    finally { savingRef.current = false; setSavingOrder(false); }
+  }
+
+  function endDrag({ active, over }: DragEndEvent) {
+    setActiveId(null);
+    setOverId(null);
+    if (!over || active.id === over.id || savingRef.current) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    const next = arrayMove(ids, from, to);
+    setOrder(next);
+    void saveOrder(next);
   }
 
   return (
@@ -388,23 +439,44 @@ export function ReportEditor({
 
       {analysis && <AnalysisEditor reportId={reportId} initial={analysis} />}
 
-      <div className="flex items-baseline justify-between gap-4 pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
         <h2 className="text-[15px] font-semibold">
           Findings <span className="ml-1 text-[13px] font-normal text-[var(--color-ink-faint)]">{findings.length}</span>
         </h2>
-        <button
-          type="button"
-          onClick={add}
-          disabled={adding}
-          className="rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--color-ink-soft)] transition hover:border-[var(--color-ink-faint)] hover:text-[var(--color-ink)] disabled:opacity-60"
-        >
-          {adding ? "Adding…" : "Add a finding"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => { setReordering(!reordering); setOrderSaved(false); }}
+            disabled={adding || savingOrder || !!orderError || (!reordering && (findings.length < 2 || !!reason))} aria-pressed={reordering}
+            className={`${control} ${reordering ? "border-[var(--color-accent)] text-[var(--color-accent)]" : ""}`}>
+            {reordering ? "Done reordering" : "Reorder Findings"}
+          </button>
+          <button type="button" onClick={add} disabled={adding || reordering} className={control}>
+            {adding ? "Adding…" : "Add a finding"}
+          </button>
+        </div>
       </div>
 
-      <div className="space-y-4">
-        {findings.map((f) => (
-          <FindingEditor key={f.id} finding={f} media={byFinding.get(f.id) ?? []} />
+      {reordering && <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[var(--color-ink-soft)]">
+        <p id="reorder-instructions">Drag a tile to a new position. With a keyboard, press Space, use the arrow keys, then Space to drop. Escape cancels.</p>
+        <span role="status">{savingOrder ? "Saving order…" : orderSaved ? "Order saved" : ""}</span>
+      </div>}
+      {orderError && <div role="alert" className="rounded-lg border border-[var(--color-rule)] p-3 text-[13px] text-[var(--color-sev-safety)]">
+        <p>{orderError}</p>
+        <div className="mt-2 flex gap-4">
+          <button type="button" disabled={savingOrder} onClick={() => void saveOrder(ids)} className="underline">Retry saving</button>
+          <button type="button" disabled={savingOrder} onClick={() => { setOrder(null); setOrderError(null); setReordering(false); router.refresh(); }} className="underline">Restore saved order</button>
+        </div>
+      </div>}
+      <DndContext id={`findings-${reportId}`} sensors={sensors} collisionDetection={closestCenter}
+        onDragStart={({ active }) => { setActiveId(String(active.id)); setOrderSaved(false); }}
+        onDragOver={({ over }) => setOverId(over ? String(over.id) : null)}
+        onDragEnd={endDrag} onDragCancel={() => { setActiveId(null); setOverId(null); }}>
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+      <div className="space-y-4" aria-label="Findings">
+        {ordered.map((f, index) => (
+          <SortableFinding key={f.id} finding={f} position={index} enabled={reordering && !savingOrder && !orderError}
+            marker={activeId && overId === f.id && activeId !== f.id ? (ids.indexOf(activeId) < index ? "after" : "before") : null}>
+            <FindingEditor finding={f} media={byFinding.get(f.id) ?? []} reordering={reordering} />
+          </SortableFinding>
         ))}
         {findings.length === 0 && (
           <p className="rounded-xl border border-dashed border-[var(--color-rule)] p-10 text-center text-sm text-[var(--color-ink-faint)]">
@@ -412,6 +484,9 @@ export function ReportEditor({
           </p>
         )}
       </div>
+      </SortableContext>
+      <DragOverlay>{activeFinding && <FindingDragPreview finding={activeFinding} media={byFinding.get(activeFinding.id) ?? []} />}</DragOverlay>
+      </DndContext>
     </div>
   );
 }
