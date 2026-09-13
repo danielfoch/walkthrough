@@ -5,11 +5,12 @@
    verbatim, minus three global rules that would fight globals.css / Tailwind
    preflight on the existing pages: the `body {}` overrides, `html {
    scroll-behavior }` (with its reduced-motion partner), and the
-   scrollbar-color rule. Everything else, including box-sizing, :focus-visible
-   and ::selection, is unchanged. Nothing is renamed.
+   scrollbar-color rule. The form-control reset is scoped to .walk. Everything
+   else, including box-sizing, :focus-visible and ::selection, is unchanged.
+   Nothing is renamed.
 
-   Imported from app/layout.tsx after globals.css. Do not restyle the DEVICES
-   section; override the tokens (:root --sc-*) instead.
+   Imported from app/(marketing)/layout.tsx. Do not restyle the DEVICES section;
+   override the tokens (:root --sc-*) instead.
    ========================================================================== */
 
 /* ============================================================================
@@ -115,7 +116,9 @@ html { -webkit-text-size-adjust: 100%; }
    clip) is dropped here: globals.css + Tailwind preflight own body on this
    site. A scrollcraft page paints its own ground with var(--sc-canvas). */
 img, video, canvas, svg { display: block; max-width: 100%; }
-button, input, select, textarea { font: inherit; color: inherit; }
+/* Route styles can remain loaded after navigation. Keep this unlayered reset
+   inside the landing page so it cannot override Tailwind's app controls. */
+:where(.walk) :is(button, input, select, textarea) { font: inherit; color: inherit; }
 
 /* ------------------------------------------------- the browser surfaces --
    The parts you did not draw still carry the design. Selection, caret, focus

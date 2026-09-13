@@ -18,7 +18,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
 
   const [report] = await db.select().from(reports).where(and(eq(reports.id, id), eq(reports.userId, user.id))).limit(1);
-  if (!report) return bad("No such report.", 404);
+  if (!report || report.source !== "app") return bad("No such report.", 404);
   if (report.status !== "draft" && report.status !== "uploaded") return bad("This report has already been submitted for processing.", 409);
 
   const done = await db

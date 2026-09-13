@@ -86,17 +86,21 @@ const CLIP_AUDIO_BUDGET_MS = 150_000;
  */
 async function prepareClipAudio(
   report: Report,
-  timeline: TimelineClip[],
+  ordered: Clip[],
 ): Promise<(StepResult & { done: false }) | { done: true; audioUrl: string }> {
   const started = Date.now();
-  for (const c of timeline) {
-    if (c.audioUrl || !c.url) continue;
+  for (const c of ordered) {
+    if (!c.url) throw new Error(`Video ${c.orderIndex + 1} has no uploaded source.`);
+    if (c.audioUrl && validDuration(c.durationSec)) continue;
     if (Date.now() - started > CLIP_AUDIO_BUDGET_MS) {
       return { done: false, status: "queued", note: "More clips to demux; continuing next run." };
     }
-    await setStatus(report.id, "queued", `Extracting audio from clip ${c.orderIndex + 1} of ${timeline.length}.`);
-    const durationSec = c.durationSec || (await probeDurationSec(c.url).catch(() => null));
-    const audio = await extractAudio(c.url);
+    await setStatus(report.id, "queued", `Extracting audio from clip ${c.orderIndex + 1} of ${ordered.length}.`);
+    // Browser metadata and phone timers are only estimates. The audio must
+    // occupy this measured video duration for later clips' photos to line up.
+    const durationSec = await probeDurationSec(c.url);
+    if (!validDuration(durationSec)) throw new Error(`Could not measure the duration of video ${c.orderIndex + 1}.`);
+    const audio = await extractAudio(c.url, { durationSec });
     const blob = await put(`reports/${report.id}/clips/${c.id}.m4a`, audio, {
       access: "public",
       token: env.blobToken,
@@ -105,12 +109,15 @@ async function prepareClipAudio(
       allowOverwrite: true,
       multipart: true,
     });
-    await db.update(clips).set({ audioUrl: blob.url, durationSec: durationSec ?? c.durationSec }).where(eq(clips.id, c.id));
+    await db.update(clips).set({ audioUrl: blob.url, durationSec }).where(eq(clips.id, c.id));
   }
 
   const fresh = await clipTimeline(report.id);
   await setStatus(report.id, "queued", "Joining the clips into one walkthrough.");
-  const merged = await extractAudio(fresh.map((c) => c.audioUrl!).filter(Boolean));
+  if (fresh.some((c) => !c.audioUrl)) throw new Error("A clip has no prepared audio.");
+  const merged = await extractAudio(fresh.map((c) => c.audioUrl!), {
+    clipDurationsSec: fresh.map((c) => c.durationSec),
+  });
   const blob = await put(`reports/${report.id}/audio.m4a`, merged, {
     access: "public",
     token: env.blobToken,
@@ -119,10 +126,10 @@ async function prepareClipAudio(
     allowOverwrite: true,
     multipart: true,
   });
-  const totalSec = fresh.reduce((n, c) => n + (c.durationSec ?? 0), 0);
+  const totalSec = fresh[fresh.length - 1].endSec;
   await db
     .update(reports)
-    .set({ audioUrl: blob.url, audioPathname: blob.pathname, videoDurationSec: totalSec || report.videoDurationSec, updatedAt: new Date() })
+    .set({ audioUrl: blob.url, audioPathname: blob.pathname, videoDurationSec: totalSec, updatedAt: new Date() })
     .where(eq(reports.id, report.id));
   return { done: true, audioUrl: blob.url };
 }
@@ -132,23 +139,23 @@ async function prepareClipAudio(
 /* ------------------------------------------------------------------ */
 
 async function startTranscription(report: Report): Promise<StepResult> {
-  const timeline = await clipTimeline(report.id);
-  if (!report.videoUrl && !timeline.length) throw new Error("No video attached to this report.");
+  const ordered = await uploadedClips(report.id);
+  if (!report.videoUrl && !ordered.length) throw new Error("No video attached to this report.");
 
   let audioUrl = report.audioUrl;
 
-  // Phone-app reports arrive as one clip per stop. Demux each clip's audio
+  // Web and phone reports can contain multiple ordered videos. Prepare each clip's audio
   // once (resumable across invocations), then join them into the single
   // track the transcriber and the timestamp math expect.
-  if (!audioUrl && timeline.length) {
-    const prepared = await prepareClipAudio(report, timeline);
+  if (!audioUrl && ordered.length) {
+    const prepared = await prepareClipAudio(report, ordered);
     if (!prepared.done) return prepared;
     audioUrl = prepared.audioUrl;
   }
 
   // Duration is only needed for display and for clamping timestamps, so a
   // probe failure must not sink the run.
-  if (!report.videoDurationSec && !timeline.length && report.videoUrl) {
+  if (!report.videoDurationSec && !ordered.length && report.videoUrl) {
     const duration = await probeDurationSec(report.videoUrl).catch(() => null);
     if (duration) {
       await db.update(reports).set({ videoDurationSec: duration }).where(eq(reports.id, report.id));
@@ -257,8 +264,13 @@ async function runAnalysis(report: Report): Promise<StepResult> {
   };
 
   if (result.findings.length) {
+    // Model output can be grouped by topic or severity despite the prompt.
+    // Persist chronology once here; the inspector can still reorder it later.
+    const ordered = result.findings
+      .map((f) => ({ finding: f, timestampSec: clamp(f.timestamp_sec) }))
+      .sort((a, b) => (a.timestampSec ?? Infinity) - (b.timestampSec ?? Infinity));
     await db.insert(findings).values(
-      result.findings.map((f, i) => ({
+      ordered.map(({ finding: f, timestampSec }, i) => ({
         reportId: report.id,
         orderIndex: i,
         section: f.section,
@@ -269,7 +281,7 @@ async function runAnalysis(report: Report): Promise<StepResult> {
         whatToDo: f.what_to_do,
         location: f.location,
         costBand: (f.cost_band ?? null) as never,
-        timestampSec: clamp(f.timestamp_sec),
+        timestampSec,
         timestampEndSec: clamp(f.timestamp_end_sec),
         transcriptQuote: f.transcript_quote,
         glossary: f.glossary?.length
@@ -304,38 +316,50 @@ async function runAnalysis(report: Report): Promise<StepResult> {
 /* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
-/* Phone-app clips: one recording per route stop                       */
+/* Ordered clips: web uploads or phone recordings                      */
 /* ------------------------------------------------------------------ */
 
-type TimelineClip = Clip & { startSec: number };
+type TimelineClip = Clip & { startSec: number; endSec: number; durationSec: number; url: string };
 
-/**
- * Uploaded clips in walkthrough order with cumulative start offsets. Empty for
- * a browser upload, which is a single file. Transcript time runs across the
- * concatenated audio, so a global timestamp maps back through this table.
- */
-async function clipTimeline(reportId: string): Promise<TimelineClip[]> {
-  const rows = await db
+function validDuration(value: number | null): value is number {
+  return value != null && Number.isFinite(value) && value > 0;
+}
+
+async function uploadedClips(reportId: string): Promise<Clip[]> {
+  return db
     .select()
     .from(clips)
     .where(and(eq(clips.reportId, reportId), isNotNull(clips.uploadedAt)))
-    .orderBy(asc(clips.orderIndex));
-  let t = 0;
+    .orderBy(asc(clips.orderIndex), asc(clips.id));
+}
+
+/**
+ * Uploaded clips in walkthrough order with cumulative start offsets. Empty for
+ * a legacy single-file report. Transcript time runs across the
+ * concatenated audio, so a global timestamp maps back through this table.
+ */
+async function clipTimeline(reportId: string): Promise<TimelineClip[]> {
+  const rows = await uploadedClips(reportId);
+  // Match ffmpeg's millisecond trim precision. Integer accumulation prevents
+  // 1.1 + 2.2 becoming 3.3000000000000003 and choosing the preceding video.
+  let elapsedMs = 0;
   return rows.map((c) => {
-    const startSec = t;
-    t += c.durationSec ?? 0;
-    return { ...c, startSec };
+    if (!c.url) throw new Error(`Video ${c.orderIndex + 1} has no uploaded source.`);
+    if (!validDuration(c.durationSec)) throw new Error(`Video ${c.orderIndex + 1} has no measured duration.`);
+    const durationMs = Math.round(c.durationSec * 1000);
+    if (durationMs <= 0) throw new Error(`Video ${c.orderIndex + 1} has no usable duration.`);
+    const startSec = elapsedMs / 1000;
+    elapsedMs += durationMs;
+    return { ...c, durationSec: durationMs / 1000, url: c.url, startSec, endSec: elapsedMs / 1000 };
   });
 }
 
-function locateInClips(timeline: TimelineClip[], globalSec: number): { url: string; localSec: number } {
-  // Clips with an unknown duration occupy no time on the line, so they are
-  // never chosen by position; the first clip is the fallback.
-  let pick = timeline[0];
-  for (const c of timeline) if (c.startSec <= globalSec && (c.durationSec ?? 0) > 0) pick = c;
+function locateInClips(timeline: TimelineClip[], globalSec: number): { url: string; localSec: number; startSec: number } {
+  const pick = timeline.find((c) => globalSec >= c.startSec && globalSec < c.endSec);
+  if (!pick) throw new Error("Finding timestamp is outside the clip timeline.");
   const localSec = Math.max(0, globalSec - pick.startSec);
-  const max = pick.durationSec ? Math.max(0, pick.durationSec - 0.5) : localSec;
-  return { url: pick.url!, localSec: Math.min(localSec, max) };
+  const max = Math.max(0, pick.durationSec - 0.5);
+  return { url: pick.url, localSec: Math.min(localSec, max), startSec: pick.startSec };
 }
 
 async function captureFrames(report: Report): Promise<StepResult> {
@@ -374,7 +398,7 @@ async function captureFrames(report: Report): Promise<StepResult> {
     }
 
     try {
-      const src = timeline.length ? locateInClips(timeline, f.timestampSec) : { url: report.videoUrl!, localSec: f.timestampSec };
+      const src = timeline.length ? locateInClips(timeline, f.timestampSec) : { url: report.videoUrl!, localSec: f.timestampSec, startSec: 0 };
       const frame = await captureBestFrame(src.url, src.localSec);
       if (!frame) throw new Error("no frame decoded");
 
@@ -407,7 +431,7 @@ async function captureFrames(report: Report): Promise<StepResult> {
         posterUrl: thumb.url,
         width: enhanced.width,
         height: enhanced.height,
-        timestampSec: frame.timestampSec,
+        timestampSec: src.startSec + frame.timestampSec,
         source: "frame",
       });
     } catch {

@@ -1,6 +1,7 @@
 import "server-only";
 import { Resend } from "resend";
 import { env } from "./env";
+import { parseRecipientEmails } from "./recipients";
 
 function client() {
   return new Resend(env.resendKey);
@@ -69,10 +70,13 @@ export async function sendReportReadyToClient(args: {
   password: string;
   inspectorName: string;
 }) {
+  const recipients = parseRecipientEmails(args.to);
+  if (!recipients.ok) throw new Error(recipients.error);
+  if (recipients.emails.length === 0) throw new Error("At least one recipient email address is required.");
   const link = `${env.appUrl}/r/${args.slug}`;
   return client().emails.send({
     from: env.fromEmail,
-    to: args.to,
+    to: recipients.emails,
     subject: `Your inspection report — ${args.address}`,
     html: shell(
       `Your inspection report is ready`,

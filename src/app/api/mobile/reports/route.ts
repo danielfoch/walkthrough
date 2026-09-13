@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { reports } from "@/lib/db/schema";
 import { apiUser, bad, readJson, unauthorized } from "@/lib/mobile-auth";
+import { parseRecipientEmails } from "@/lib/recipients";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
   const body = await readJson<Body>(req);
   const address = body?.propertyAddress?.trim();
   if (!address) return bad("A property address is required.");
+  const recipients = parseRecipientEmails(body?.clientEmail);
+  if (!recipients.ok) return bad(recipients.error);
 
   const [report] = await db
     .insert(reports)
@@ -30,7 +33,7 @@ export async function POST(req: Request) {
       propertyRegion: body?.propertyRegion?.trim() || null,
       propertyPostal: body?.propertyPostal?.trim() || null,
       clientName: body?.clientName?.trim() || null,
-      clientEmail: body?.clientEmail?.trim() || null,
+      clientEmail: recipients.normalized,
       inspectionDate: body?.inspectionDate ? new Date(body.inspectionDate) : new Date(),
       status: "draft",
       source: "app",

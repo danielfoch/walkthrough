@@ -21,6 +21,7 @@ const schema = loadSource("src/lib/db/schema.ts");
 const domain = loadSource("src/lib/domain.ts");
 const state = loadSource("src/app/dashboard/reports/[id]/ReportEditingState.tsx");
 let uploadCalls, attachmentCalls, failAttachment, heldUpload;
+let removalCalls, heldRemoval, removalFailure;
 const actions = {
   updateFinding: async () => ({ ok: true }), updateAnalysis: async () => ({ ok: true }),
   reorderFindings: async () => ({ ok: true }), publishReport: async () => ({ ok: true }),
@@ -28,6 +29,13 @@ const actions = {
     attachmentCalls.push(pathname);
     if (failAttachment && pathname.includes("second")) return { ok: false, error: "Connection lost" };
     return { ok: true, photo: { id: pathname, findingId, orderIndex: attachmentCalls.length, type: "image", url: `https://storage.example/${pathname}` } };
+  },
+  removeFindingPhoto: async (...args) => {
+    removalCalls.push(args);
+    if (heldRemoval) await heldRemoval;
+    if (removalFailure === "network") throw new Error("Network unavailable");
+    if (removalFailure) return { ok: false, error: "Couldn't remove this photo. Try again." };
+    return { ok: true };
   },
 };
 const dependencies = {
@@ -52,7 +60,11 @@ const { ReportEditor } = loadSource("src/app/dashboard/reports/[id]/ReportEditor
 });
 const findings = ["a", "b", "c"].map((id, orderIndex) => ({ id, reportId: "report", orderIndex, title: `Finding ${id}`, section: "other", severity: "note", whatWeFound: "Found", whatItMeans: "Means", whatToDo: "Do", location: null, costBand: null }));
 const wrap = child => React.createElement(state.ReportEditingState, null, child, React.createElement(PublishButton, { reportId: "report", clientEmail: null }));
-test.beforeEach(() => { uploadCalls = []; attachmentCalls = []; failAttachment = false; heldUpload = null; });
+test.beforeEach(() => {
+  uploadCalls = []; attachmentCalls = []; failAttachment = false; heldUpload = null;
+  removalCalls = []; heldRemoval = null; removalFailure = null;
+  globalThis.confirm = () => true;
+});
 test.afterEach(cleanup);
 test.after(() => dom.window.close());
 
@@ -99,7 +111,7 @@ test("multiple photos show equal preview styles, retain successes, and retry att
   assert.equal(screen.getByRole("button", { name: "Publish to client" }).disabled, true);
   failAttachment = false;
   await user.click(screen.getByRole("button", { name: "Retry" }));
-  await waitFor(() => assert.equal(screen.queryByRole("button", { name: "Retry" }), null));
+  await waitFor(() => assert.equal(screen.queryByRole("button", { name: "Retry" }) === null, true));
   assert.deepEqual(uploadCalls, ["first.jpg", "second.jpg"]);
   assert.deepEqual(attachmentCalls, ["first.jpg", "second.jpg", "second.jpg"]);
   assert.equal(screen.getAllByRole("img").length, 2);
@@ -132,6 +144,104 @@ test("invalid files are skipped while valid photos in the same batch upload", as
   await screen.findByRole("alert");
   await waitFor(() => assert.equal(screen.getByRole("button", { name: "Add photos" }).disabled, false));
   assert.deepEqual(uploadCalls, ["good.png"]);
+});
+
+const savedPhotos = ["captured", "uploaded"].map((id, orderIndex) => ({
+  id, reportId: "report", findingId: "a", type: "image", source: orderIndex ? "upload" : "frame",
+  orderIndex, url: `https://storage.example/${id}.jpg`,
+}));
+const photoEditor = (media = savedPhotos, disabled = false) => wrap(React.createElement(photos.FindingPhotos, { reportId: "report", findingId: "a", media, disabled }));
+const visiblePhotos = () => screen.queryAllByRole("img").map(img => img.getAttribute("src"));
+
+test("saved photos can be removed individually after saving, without returning on a stale refresh", async () => {
+  let release;
+  heldRemoval = new Promise(resolve => { release = resolve; });
+  const user = userEvent.setup();
+  const view = render(photoEditor());
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  assert.deepEqual(visiblePhotos(), savedPhotos.map(photo => photo.url));
+  assert.equal(screen.getByRole("button", { name: "Publish to client" }).disabled, true);
+  assert.equal(screen.getByRole("button", { name: "Add photos" }).disabled, true);
+  assert.equal(screen.getByRole("button", { name: "Remove photo 2" }).disabled, true);
+  await act(async () => { release(); });
+  await waitFor(() => assert.deepEqual(visiblePhotos(), [savedPhotos[1].url]));
+  assert.deepEqual(removalCalls, [["report", "a", "captured"]]);
+  assert.equal(screen.getByRole("button", { name: "Publish to client" }).disabled, false);
+  view.rerender(photoEditor());
+  assert.deepEqual(visiblePhotos(), [savedPhotos[1].url]);
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  await waitFor(() => assert.equal(screen.queryAllByRole("img").length, 0));
+  assert.ok(screen.getByText("No photo"));
+});
+
+test("newly uploaded photos can be removed before a server refresh", async () => {
+  const user = userEvent.setup();
+  render(photoEditor([]));
+  await user.upload(screen.getByLabelText("Upload finding photos"), new File(["image"], "new.jpg", { type: "image/jpeg" }));
+  await user.click(await screen.findByRole("button", { name: "Remove photo 1" }));
+  await waitFor(() => assert.equal(screen.queryAllByRole("img").length, 0));
+  assert.deepEqual(removalCalls, [["report", "a", "new.jpg"]]);
+  assert.ok(screen.getByText("No photo"));
+});
+
+test("removing a saved photo also discards its pending upload retry after a lost response", async () => {
+  failAttachment = true;
+  const user = userEvent.setup();
+  const view = render(photoEditor([]));
+  await user.upload(screen.getByLabelText("Upload finding photos"), new File(["image"], "second.jpg", { type: "image/jpeg" }));
+  await screen.findByRole("button", { name: "Retry" });
+  // The attachment committed, but its response was lost; a later refresh sees it.
+  view.rerender(photoEditor([{ ...savedPhotos[1], id: "second.jpg", pathname: "second.jpg" }]));
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  await waitFor(() => assert.equal(screen.queryByRole("button", { name: "Retry" }) === null, true));
+  assert.equal(screen.queryAllByRole("img").length, 0);
+  assert.ok(screen.getByText("No photo"));
+  assert.equal(screen.getByRole("button", { name: "Publish to client" }).disabled, false);
+});
+
+test("cancelled removal keeps the photo and does not save", async () => {
+  globalThis.confirm = () => false;
+  const user = userEvent.setup();
+  render(photoEditor());
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  assert.deepEqual(visiblePhotos(), savedPhotos.map(photo => photo.url));
+  assert.deepEqual(removalCalls, []);
+  assert.equal(screen.getByRole("button", { name: "Publish to client" }).disabled, false);
+});
+
+test("failed removals preserve the photo, show an error and allow retry", async () => {
+  const user = userEvent.setup();
+  render(photoEditor());
+  for (const failure of ["server", "network"]) {
+    removalFailure = failure;
+    await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    const alert = await screen.findByRole("alert");
+    assert.match(alert.textContent, /try again|retry/i);
+    assert.deepEqual(visiblePhotos(), savedPhotos.map(photo => photo.url));
+    assert.equal(screen.getByRole("button", { name: "Remove photo 1" }).disabled, false);
+    assert.equal(screen.getByRole("button", { name: "Publish to client" }).disabled, false);
+  }
+  removalFailure = null;
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  await waitFor(() => assert.deepEqual(visiblePhotos(), [savedPhotos[1].url]));
+  assert.equal(screen.queryByRole("alert"), null);
+});
+
+test("photo removal is disabled while reordering or uploading", async () => {
+  const user = userEvent.setup();
+  const view = render(photoEditor(savedPhotos, true));
+  assert.ok(screen.getAllByRole("button", { name: /^Remove photo/ }).every(button => button.disabled));
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  assert.deepEqual(removalCalls, []);
+  view.rerender(photoEditor());
+  let release;
+  heldUpload = new Promise(resolve => { release = resolve; });
+  await user.upload(screen.getByLabelText("Upload finding photos"), new File(["image"], "new.jpg", { type: "image/jpeg" }));
+  assert.ok(screen.getAllByRole("button", { name: /^Remove photo/ }).every(button => button.disabled));
+  await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+  assert.deepEqual(removalCalls, []);
+  await act(async () => { release(); });
+  await waitFor(() => assert.equal(screen.getByRole("button", { name: "Add photos" }).disabled, false));
 });
 
 test("severity filters keep the Contents anchor for a section whose first finding is hidden", async () => {

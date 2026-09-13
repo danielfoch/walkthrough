@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { nanoid } from "nanoid";
 import { db, reports } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { parseRecipientEmails } from "@/lib/recipients";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,8 @@ export async function POST(request: Request) {
   if (!body.propertyAddress?.trim()) {
     return NextResponse.json({ error: "A property address is required." }, { status: 400 });
   }
+  const recipients = parseRecipientEmails(body.clientEmail);
+  if (!recipients.ok) return NextResponse.json({ error: recipients.error }, { status: 400 });
 
   const [report] = await db
     .insert(reports)
@@ -24,7 +27,7 @@ export async function POST(request: Request) {
       propertyRegion: body.propertyRegion?.trim() || null,
       propertyPostal: body.propertyPostal?.trim() || null,
       clientName: body.clientName?.trim() || null,
-      clientEmail: body.clientEmail?.trim() || null,
+      clientEmail: recipients.normalized,
       inspectionDate: body.inspectionDate ? new Date(body.inspectionDate) : new Date(),
       status: "draft",
     })

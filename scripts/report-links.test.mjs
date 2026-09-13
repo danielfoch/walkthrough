@@ -7,6 +7,7 @@ import { loadSource } from "./helpers/load-source.mjs";
 const email = loadSource("src/lib/email.ts", {
   "server-only": {},
   "./env": { env },
+  "./recipients": loadSource("src/lib/recipients.ts"),
   resend: { Resend: class { emails = { send: async (message) => message }; } },
 });
 const keys = ["NEXT_PUBLIC_APP_URL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "RESEND_API_KEY"];
