@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { ConsentFields } from "@/components/legal/ConsentFields";
+import { consentFormPayload } from "@/lib/legal";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { upload } from "@vercel/blob/client";
@@ -62,7 +65,8 @@ export function NewReportForm() {
     if (!recipients.ok) { setError(recipients.error); return; }
     const selection = validateVideoSelection(videos);
     if (!selection.ok) { setError(selection.error); return; }
-    const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const formData = new FormData(event.currentTarget);
+    const payload = { ...Object.fromEntries(formData.entries()), ...consentFormPayload(formData) };
     const updateVideo = (id: string, patch: Partial<UploadVideo>) => setVideos(current => current.map(video => video.id === id ? { ...video, ...patch } : video));
     submitting.current = true;
     try {
@@ -160,6 +164,15 @@ export function NewReportForm() {
         {phase === "saving-order" ? "Saving video order…" : busy && !allUploaded ? "Keep this tab open until all uploads finish." : allUploaded ? (finalized ? "Your videos and order are saved." : "All videos uploaded. Review their order before continuing to payment. Changes to the order save automatically.") : "Select all videos before uploading. You can reorder them afterward."}
       </p>
     </section>
+
+    {!reportId ? (
+      <fieldset disabled={busy}><ConsentFields /></fieldset>
+    ) : (
+      <p className="text-[12.5px] text-[var(--color-ink-soft)]">
+        Your terms acceptance and model-improvement choice are saved.
+        {" "}<Link href={`/dashboard/reports/${reportId}`} className="underline">Manage this report’s consent</Link>.
+      </p>
+    )}
 
     {error && <p role="alert" className="text-[13px] text-[var(--color-sev-safety)]">{error}</p>}
     <div className="flex items-center gap-3">

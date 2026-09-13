@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { loadSource } from "./helpers/load-source.mjs";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost", pretendToBeVisual: true });
-for (const key of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "MutationObserver", "getComputedStyle", "File", "FileList", "FormData"])
+for (const key of ["window", "self", "document", "navigator", "HTMLElement", "Element", "Node", "MutationObserver", "getComputedStyle", "File", "FileList", "FormData"])
   Object.defineProperty(globalThis, key, { configurable: true, value: key === "getComputedStyle" ? dom.window.getComputedStyle.bind(dom.window) : dom.window[key] });
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
@@ -19,6 +19,8 @@ const list = loadSource("src/app/dashboard/new/VideoUploadList.tsx", {
   "@dnd-kit/core": { ...dnd, DndContext: props => { dragEvents = props; return React.createElement(dnd.DndContext, props); } },
 });
 const { NewReportForm } = loadSource("src/app/dashboard/new/NewReportForm.tsx", {
+  "@/lib/legal": loadSource("src/lib/legal.ts"),
+  "@/components/legal/ConsentFields": loadSource("src/components/legal/ConsentFields.tsx"),
   "next/navigation": { useRouter: () => ({ push() {} }) },
   "@/lib/recipients": loadSource("src/lib/recipients.ts"),
   "@/lib/video-uploads": policy,
@@ -52,6 +54,7 @@ test.after(() => dom.window.close());
 async function setup() {
   const user = userEvent.setup();
   render(React.createElement(NewReportForm));
+  await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
   await user.type(screen.getByLabelText("Property address"), "42 Test Street");
   await user.upload(screen.getByLabelText("Choose walkthrough videos"), files());
   return user;
@@ -136,5 +139,39 @@ test("a lost upload response is recovered from storage without uploading the vid
   await user.click(screen.getByRole("button", { name: "Retry uploads" }));
   await screen.findByRole("button", { name: "Continue to payment" });
   assert.deepEqual(uploads, ["Video A.mp4", "Video B.mov"]);
+  assert.equal(requests.filter(r => r.url === "/api/reports").length, 1);
+});
+
+
+test("terms must be accepted before any report or upload request; training stays optional", async () => {
+  const user = await setup();
+  const terms = screen.getByRole("checkbox", { name: /I agree/ });
+  const improvement = screen.getByRole("checkbox", { name: /Help make home inspections better/ });
+  assert.equal(improvement.checked, false);
+  assert.equal(improvement.required, false);
+  await user.click(terms);
+  await user.click(screen.getByRole("button", { name: "Upload videos" }));
+  assert.equal(requests.length, 0);
+  assert.equal(uploads.length, 0);
+  await user.click(terms);
+  await user.click(screen.getByRole("button", { name: "Upload videos" }));
+  await screen.findByRole("button", { name: "Continue to payment" });
+  assert.equal(requests[0].body.termsAccepted, true);
+  assert.equal(requests[0].body.termsVersion, "2026-09-13");
+  assert.equal(requests[0].body.modelImprovement, false);
+});
+
+test("explicit optional opt-in sends a versioned boolean and is preserved across upload retries", async () => {
+  const user = await setup();
+  await user.click(screen.getByRole("checkbox", { name: /Help make home inspections better/ }));
+  failVideo = "Video B.mov";
+  await user.click(screen.getByRole("button", { name: "Upload videos" }));
+  await screen.findByText("Connection lost");
+  assert.equal(requests[0].body.modelImprovement, true);
+  assert.equal(requests[0].body.improvementVersion, "2026-09-13");
+  assert.ok(screen.getByRole("link", { name: /Manage this report/ }));
+  failVideo = null;
+  await user.click(screen.getByRole("button", { name: "Retry uploads" }));
+  await screen.findByRole("button", { name: "Continue to payment" });
   assert.equal(requests.filter(r => r.url === "/api/reports").length, 1);
 });

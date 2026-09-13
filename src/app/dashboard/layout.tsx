@@ -43,6 +43,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">{children}</main>
+      <footer className="mx-auto flex max-w-5xl gap-5 px-5 pb-8 text-[12.5px] text-[var(--color-ink-soft)] sm:px-8">
+        <Link href="/terms" className="underline">Terms &amp; EULA</Link>
+        <Link href="/privacy" className="underline">Privacy Notice</Link>
+      </footer>
     </div>
   );
 }

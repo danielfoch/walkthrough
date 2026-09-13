@@ -250,6 +250,7 @@ export function makeFixture(): {
   );
 
   const report = {
+    termsVersion: null, termsAcceptedAt: null, modelImprovementConsent: null,
     id: reportId,
     slug: "preview",
     userId: "u1",
