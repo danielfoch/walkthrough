@@ -1,3 +1,4 @@
+import { hasAcceptedTerms } from "@/lib/legal";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, reports } from "@/lib/db";
@@ -46,6 +47,10 @@ async function startCheckout(id: string) {
   }
   if (report.paidAt) {
     return NextResponse.json({ error: "This report is already paid for." }, { status: 400 });
+  }
+
+  if (!hasAcceptedTerms(report)) {
+    return NextResponse.json({ error: "Accept the terms from this report in your dashboard before payment." }, { status: 409 });
   }
 
   const session = await createReportCheckout({

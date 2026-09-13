@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
 
@@ -52,6 +53,10 @@ export default async function SignInPage({
             Email me a sign-in link
           </button>
         </form>
+
+        <p className="mt-5 text-[12.5px] text-[var(--color-ink-soft)]">
+          <Link href="/terms" className="underline">Terms &amp; EULA</Link> · <Link href="/privacy" className="underline">Privacy Notice</Link>
+        </p>
 
         {error && (
           <p role="alert" className="mt-3 text-[13px] text-[var(--color-sev-safety)]">

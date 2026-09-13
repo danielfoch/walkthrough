@@ -1,3 +1,4 @@
+import { hasAcceptedTerms } from "@/lib/legal";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
@@ -28,6 +29,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (!report || report.userId !== user.id || report.source !== "web") {
           throw new Error("Report not found.");
         }
+        if (!hasAcceptedTerms(report)) throw new Error("Accept the terms from this report in your dashboard before uploading.");
         if (report.status !== "draft" || report.videoUrl || report.videoSizeBytes !== null) {
           throw new Error("This report already has videos uploaded or reserved.");
         }

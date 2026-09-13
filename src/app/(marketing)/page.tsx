@@ -136,6 +136,8 @@ export default function Home() {
                 <Link href="/learn">Free training</Link>
                 <Link href="/guides">Guides</Link>
                 <Link href="/signin">Sign in</Link>
+                <Link href="/terms">Terms &amp; EULA</Link>
+                <Link href="/privacy">Privacy</Link>
               </span>
             </footer>
           </div>

@@ -7,6 +7,7 @@ import { asc, eq } from "drizzle-orm";
 import { loadSource } from "./helpers/load-source.mjs";
 
 const schema = loadSource("src/lib/db/schema.ts");
+const legal = loadSource("src/lib/legal.ts");
 const policy = loadSource("src/lib/video-uploads.ts");
 const client = new PGlite();
 const db = drizzle(client, { schema });
@@ -20,6 +21,7 @@ for (const table of [reports, clips]) {
 }
 let stored = new Map();
 const videos = loadSource("src/lib/report-videos.ts", {
+  "./legal": legal,
   "server-only": {}, "./db": { db, ...schema }, "./video-uploads": policy,
   "@vercel/blob": { head: async path => { if (!stored.has(path)) throw new Error("Not found"); return stored.get(path); } },
 });
@@ -29,7 +31,7 @@ const selected = ["a", "b"].map((letter, index) => ({
 }));
 async function reset() {
   await db.delete(clips); await db.delete(reports); stored = new Map();
-  await db.insert(reports).values({ id: "report", userId: "owner", slug: "report", propertyAddress: "Test", status: "draft" });
+  await db.insert(reports).values({ id: "report", userId: "owner", slug: "report", propertyAddress: "Test", status: "draft", termsVersion: legal.TERMS_VERSION, termsAcceptedAt: new Date() });
 }
 async function land(ticket, sizeBytes = selected.find(v => v.id === ticket.id).sizeBytes) {
   stored.set(ticket.pathname, { pathname: ticket.pathname, url: `https://storage.example/${ticket.pathname}`, contentType: "video/mp4", size: sizeBytes });
@@ -114,7 +116,7 @@ test("legacy upload signing cannot overwrite a reserved batch or accept more tha
   const route = loadSource("src/app/api/blob/upload/route.ts", {
     "@vercel/blob/client": { handleUpload: async options => { sign = options.onBeforeGenerateToken; return {}; } },
     "@/lib/db": { db, ...schema }, "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
-    "@/lib/video-uploads": policy,
+    "@/lib/video-uploads": policy, "@/lib/legal": legal,
   });
   await route.POST(new Request("http://localhost", { method: "POST", body: "{}" }));
   const token = await sign("walkthroughs/report/old.mp4", "report");
@@ -128,7 +130,7 @@ test("a late legacy callback cannot replace a batch or reset a report in payment
   const route = loadSource("src/app/api/blob/upload/route.ts", {
     "@vercel/blob/client": { handleUpload: async options => { complete = options.onUploadCompleted; return {}; } },
     "@/lib/db": { db, ...schema }, "@/lib/auth": { requireUser: async () => ({ id: "owner" }) },
-    "@/lib/video-uploads": policy,
+    "@/lib/video-uploads": policy, "@/lib/legal": legal,
   });
   await route.POST(new Request("http://localhost", { method: "POST", body: "{}" }));
   const callback = () => complete({ blob: { url: "https://storage.example/old.mp4", pathname: "walkthroughs/report/old.mp4" }, tokenPayload: JSON.stringify({ reportId: "report", userId: "owner" }) });
@@ -160,4 +162,15 @@ test("mobile endpoints cannot mutate browser video batches", async () => {
   }
   assert.equal((await db.select().from(clips)).length, 2);
   assert.equal((await db.select().from(reports))[0].source, "web");
+});
+
+
+test("legacy web reports cannot reserve or sign video uploads without terms acceptance", async () => {
+  await db.update(reports).set({ termsVersion: null, termsAcceptedAt: null });
+  await assert.rejects(videos.registerReportVideos("report", "owner", selected), /terms/i);
+  assert.equal((await db.select().from(clips)).length, 0);
+  await db.update(reports).set({ termsVersion: legal.TERMS_VERSION, termsAcceptedAt: new Date() });
+  const [ticket] = await videos.registerReportVideos("report", "owner", selected);
+  await db.update(reports).set({ termsVersion: null, termsAcceptedAt: null });
+  await assert.rejects(videos.reportVideoUploadPolicy("report", ticket.id, "owner", ticket.pathname), /terms/i);
 });

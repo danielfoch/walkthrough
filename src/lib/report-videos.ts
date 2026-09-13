@@ -1,4 +1,5 @@
 import "server-only";
+import { hasAcceptedTerms } from "./legal";
 import { head } from "@vercel/blob";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db, clips, reports } from "./db";
@@ -14,6 +15,7 @@ async function ownedDraft(reportId: string, userId: string) {
   if (!["draft", "uploaded"].includes(report.status) || report.paidAt) {
     throw new VideoUploadError("This report has already been submitted for payment or processing.", 409);
   }
+  if (!hasAcceptedTerms(report)) throw new VideoUploadError("Accept the terms from this report in your dashboard before uploading.", 409);
   return report;
 }
 

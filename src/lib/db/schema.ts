@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import type { AdapterAccountType } from "next-auth/adapters";
+import type { ModelImprovementConsent } from "../legal";
 
 /* ------------------------------------------------------------------ */
 /* Auth.js tables                                                      */
@@ -104,6 +105,11 @@ export const reports = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+
+    // A null record is not consent, including reports created before these terms.
+    termsVersion: text("terms_version"),
+    termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+    modelImprovementConsent: jsonb("model_improvement_consent").$type<ModelImprovementConsent | null>(),
 
     // Property + client
     propertyAddress: text("property_address").notNull(),

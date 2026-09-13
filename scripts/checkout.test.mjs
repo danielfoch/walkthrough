@@ -18,11 +18,13 @@ function loadSource(path, dependencies = {}) {
   );
   return module.exports;
 }
+const legal = loadSource("../src/lib/legal.ts");
 const { reports } = loadSource("../src/lib/db/schema.ts");
 const domain = loadSource("../src/lib/domain.ts");
 
-function fixture({ signedIn = true, exists = true, uploaded = false, paid = false, checkoutError } = {}) {
+function fixture({ signedIn = true, exists = true, uploaded = false, paid = false, accepted = true, checkoutError } = {}) {
   let row = {
+    termsVersion: accepted ? legal.TERMS_VERSION : null, termsAcceptedAt: accepted ? new Date() : null,
     id: "report-1", userId: "inspector-1", status: "draft",
     propertyAddress: "42 Test Street", videoUrl: uploaded ? "https://storage.example/video.mp4" : null,
     paidAt: paid ? new Date() : null,
@@ -40,6 +42,7 @@ function fixture({ signedIn = true, exists = true, uploaded = false, paid = fals
     update: () => ({ set: (data) => ({ where: async () => { saved = data; } }) }),
   };
   const { POST } = loadSource("../src/app/api/reports/[id]/checkout/route.ts", {
+    "@/lib/legal": legal,
     "@/lib/db": { db, reports },
     "@/lib/auth": { requireUser: async () => signedIn ? { id: "inspector-1", email: "inspector@example.com" } : null },
     "@/lib/domain": domain,
@@ -127,5 +130,15 @@ test("unexpected payment failures return JSON without exposing provider details"
   const body = await response.json();
   assert.match(body.error, /payment/i);
   assert.doesNotMatch(body.error, /credentials/);
+  assert.equal(f.saved, undefined);
+});
+
+
+test("checkout blocks reports without consent before contacting Stripe", async () => {
+  const f = fixture({ uploaded: true, accepted: false });
+  const response = await f.run();
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /terms/i);
+  assert.equal(f.checkoutCalls, 0);
   assert.equal(f.saved, undefined);
 });

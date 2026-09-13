@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { hasAcceptedTerms, improvementEnabled } from "@/lib/legal";
+import { ReportConsent } from "./ReportConsent";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db, reports, findings, media } from "@/lib/db";
@@ -107,7 +109,7 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
             </p>
           )}
 
-          {(report.status === "uploaded" || report.status === "awaiting_payment") && (
+          {(report.status === "uploaded" || report.status === "awaiting_payment") && hasAcceptedTerms(report) && (
             <div className="mt-5">
               <PayButton reportId={report.id} />
             </div>
@@ -169,6 +171,7 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
           <ReportEditor reportId={report.id} analysis={report.analysis} findings={findingRows} media={mediaRows} />
         </>
       )}
+      <ReportConsent reportId={report.id} accepted={hasAcceptedTerms(report)} enabled={improvementEnabled(report.modelImprovementConsent)} needsAcceptance={!report.paidAt && beforeProcessing} />
     </ReportEditingState>
   );
 }
