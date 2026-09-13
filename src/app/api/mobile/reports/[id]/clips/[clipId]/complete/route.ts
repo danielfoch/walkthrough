@@ -19,9 +19,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .select({ clip: clips, report: reports })
     .from(clips)
     .innerJoin(reports, eq(reports.id, clips.reportId))
-    .where(and(eq(clips.id, clipId), eq(clips.reportId, id), eq(reports.userId, user.id)))
+    .where(and(eq(clips.id, clipId), eq(clips.reportId, id), eq(reports.userId, user.id), eq(reports.source, "app")))
     .limit(1);
   if (!row) return bad("No such clip.", 404);
+  if (row.report.status !== "draft" && row.report.status !== "uploaded") return bad("This report has already been submitted for processing.", 409);
 
   let meta;
   try {

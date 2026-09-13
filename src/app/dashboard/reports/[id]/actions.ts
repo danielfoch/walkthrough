@@ -81,6 +81,37 @@ export async function attachFindingPhoto(
   }
 }
 
+/** Remove the report attachment; stored files follow the same lifecycle as deleted findings. */
+export async function removeFindingPhoto(reportId: string, findingId: string, photoId: string): Promise<ActionResult> {
+  const guard = await editableReport(reportId);
+  if (!guard.ok) return guard;
+  const [finding] = await db.select({ id: findings.id }).from(findings)
+    .where(and(eq(findings.id, findingId), eq(findings.reportId, reportId)));
+  if (!finding) return { ok: false, error: "Finding not found." };
+
+  try {
+    const [photo] = await db.select().from(media).where(eq(media.id, photoId));
+    if (photo && (photo.reportId !== reportId || photo.findingId !== findingId || photo.type !== "image")) {
+      return { ok: false, error: "This photo doesn't belong to this finding." };
+    }
+    // Delete the attachment and its cover reference atomically. A missing row
+    // is already removed, so retrying after a lost response is safe.
+    await db.execute(sql`
+      with removed as (
+        delete from media
+        where id = ${photoId} and report_id = ${reportId} and finding_id = ${findingId} and type = 'image'
+        returning url
+      )
+      update report set cover_image_url = null, updated_at = now()
+      where id = ${reportId} and cover_image_url in (select url from removed)
+    `);
+    revalidateReport(guard.report);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Couldn't remove this photo. Check your connection and retry." };
+  }
+}
+
 const EDITABLE = new Set(["review", "ready"]);
 
 type Guard = { ok: false; error: string } | { ok: true; report: Report };

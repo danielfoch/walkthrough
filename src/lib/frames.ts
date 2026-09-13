@@ -231,42 +231,70 @@ export async function captureClip(
 }
 
 /**
- * Pulls the audio track out of the walkthrough as an .m4a. Tries a straight
- * stream copy first — phone recordings are already AAC, so that is a pure
- * demux with almost no CPU — and falls back to a 64 kbps mono re-encode for
- * anything unusual. Either way the result is ~1 MB per minute instead of
- * ~50 MB per minute of video.
+ * Audio for transcription. Legacy single videos keep the fast stream-copy
+ * path. Ordered clips use one audio format and retain each video's measured
+ * duration, including silence, so transcript time maps back to the right clip.
+ * PCM intermediates avoid incompatible AAC streams and per-clip encoder gaps.
  */
-/**
- * Audio-only demux for transcription. Accepts one video or an ordered list of
- * clips (the phone app records one per route stop); a list is concatenated
- * into a single track so transcript timestamps run continuously across it.
- */
-export async function extractAudio(videoUrl: string | string[]): Promise<Buffer> {
+export async function extractAudio(
+  videoUrl: string | string[],
+  opts: { durationSec?: number; clipDurationsSec?: number[] } = {},
+): Promise<Buffer> {
   const urls = Array.isArray(videoUrl) ? videoUrl : [videoUrl];
   if (!urls.length) throw new Error("no video to extract audio from");
+  const durations = Array.isArray(videoUrl) ? opts.clipDurationsSec : opts.durationSec == null ? undefined : [opts.durationSec];
+  if (durations && (durations.length !== urls.length || durations.some((d) => !Number.isFinite(d) || d <= 0))) {
+    throw new Error("Each audio clip needs a positive measured duration.");
+  }
   const dir = await mkdtemp(path.join(tmpdir(), "audio-"));
   try {
+    if (!Array.isArray(videoUrl)) {
+      const out = path.join(dir, "audio.m4a");
+      if (opts.durationSec != null) await normalizeAudio(videoUrl, out, opts.durationSec);
+      else await demuxAudio(videoUrl, out);
+      return await readFile(out);
+    }
+
     const parts: string[] = [];
     for (let i = 0; i < urls.length; i++) {
-      const out = path.join(dir, `part-${i}.m4a`);
-      await demuxAudio(urls[i], out);
+      const out = path.join(dir, `part-${i}.wav`);
+      await normalizeAudio(urls[i], out, durations?.[i], true);
       parts.push(out);
     }
-    if (parts.length === 1) return await readFile(parts[0]);
 
     const list = path.join(dir, "list.txt");
     await writeFile(list, parts.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join("\n"));
     const out = path.join(dir, "audio.m4a");
     const input = ["-nostdin", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list];
-    try {
-      await exec(FFMPEG, [...input, "-c", "copy", "-movflags", "+faststart", "-y", out], { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 });
-    } catch {
-      await exec(FFMPEG, [...input, "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-y", out], { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 });
-    }
+    await exec(FFMPEG, [...input, "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-y", out], { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 });
     return await readFile(out);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function normalizeAudio(videoUrl: string, out: string, durationSec?: number, pcm = false) {
+  const normalize = (input: string[]) => exec(FFMPEG, [
+    "-nostdin", "-loglevel", "error",
+    ...input, "-vn", "-map", "0:a:0",
+    // first_pts preserves an audio track that begins after the video. apad
+    // keeps a short track from moving the next video's narration earlier.
+    "-af", `aresample=16000:async=1:first_pts=0${durationSec == null ? "" : ",apad"}`,
+    "-ac", "1", "-ar", "16000",
+    ...(durationSec == null ? [] : ["-t", durationSec.toFixed(3)]),
+    ...(pcm ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart"]),
+    "-y", out,
+  ], { timeout: 240_000, maxBuffer: 1024 * 1024 * 8 });
+
+  try {
+    await normalize([...(videoUrl.startsWith("http") ? HTTP_ARGS : []), "-i", videoUrl]);
+  } catch (err: unknown) {
+    const stderr = String((err as { stderr?: string })?.stderr ?? "");
+    // A silent video still occupies its place in the walkthrough. Only this
+    // specific missing-stream error permits silence; unreadable or corrupt
+    // inputs must continue to fail instead of losing narration unnoticed.
+    if (durationSec == null || !/Stream map ['"]0:a:0['"] matches no streams/i.test(stderr)) throw err;
+    await normalize(["-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono"]);
   }
 }
 

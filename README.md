@@ -45,8 +45,18 @@ for the client.
 ### Design decisions worth knowing
 
 **The video never touches a serverless function.** Uploads go straight from the
-browser to Vercel Blob via a signed token (`/api/blob/upload`), because function
+browser to Vercel Blob via a signed token (`/api/blob/report-video`), because function
 request bodies cap at 4.5 MB and walkthrough videos are measured in gigabytes.
+New Report accepts up to 10 videos and 3,000,000,000 bytes total. The server
+reserves the complete batch before upload, verifies each stored file, and saves
+the inspector's video order in `clip.order_index`. Once every file is confirmed,
+payment is available from the dashboard; the upload screen also allows reordering
+before continuing. Source videos and intermediate audio have no expiry or
+automatic deletion policy and remain stored indefinitely.
+
+**Client recipients are set in New Report.** The optional Client emails field
+accepts comma-separated addresses. Both creation APIs validate every address,
+trim whitespace, and remove duplicates; publishing sends to the normalized list.
 
 **Frames are cut over HTTP range requests.** `ffmpeg -ss <t> -i <blob-url>` seeks
 into the remote file and pulls a couple hundred KB rather than downloading the
@@ -69,9 +79,10 @@ model got wrong, adds anything it missed, previews the client view, and then
 publishes — which is the only thing that emails the client. Edits after
 publishing show up live; the client is never re-notified.
 
-**Audio is demuxed before transcription.** AssemblyAI caps input at 5 GB and a
-two-hour 1080p phone recording exceeds that, so the pipeline stream-copies the
-AAC track out of the video (no re-encode, ~1 MB/min) and transcribes that.
+**Audio is extracted before transcription.** Ordered videos are normalized to
+mono audio, padded with silence to their measured video duration, and joined in
+the saved order. Finding timestamps then map back to the correct source video.
+Legacy single-video reports retain the fast AAC stream-copy path.
 
 **Video is wired but not enabled.** `media.type` is already `'image' | 'video_clip'`
 and the report UI branches on it. `captureClip()` in `src/lib/frames.ts` is the

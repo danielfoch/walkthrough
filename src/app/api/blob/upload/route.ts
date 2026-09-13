@@ -1,8 +1,9 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, reports } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { MAX_REPORT_VIDEO_BYTES } from "@/lib/video-uploads";
 
 export const runtime = "nodejs";
 
@@ -24,12 +25,13 @@ export async function POST(request: Request): Promise<NextResponse> {
 
         const reportId = String(clientPayload ?? "");
         const [report] = await db.select().from(reports).where(eq(reports.id, reportId));
-        if (!report || report.userId !== user.id) {
+        if (!report || report.userId !== user.id || report.source !== "web") {
           throw new Error("Report not found.");
         }
-        if (report.status !== "draft" && report.status !== "uploaded") {
-          throw new Error("This report already has a video in processing.");
+        if (report.status !== "draft" || report.videoUrl || report.videoSizeBytes !== null) {
+          throw new Error("This report already has videos uploaded or reserved.");
         }
+        if (!pathname.startsWith(`walkthroughs/${reportId}/`)) throw new Error("Invalid video upload path.");
 
         return {
           allowedContentTypes: [
@@ -40,15 +42,15 @@ export async function POST(request: Request): Promise<NextResponse> {
             "video/mpeg",
             "application/octet-stream",
           ],
-          maximumSizeInBytes: 5 * 1024 * 1024 * 1024,
+          maximumSizeInBytes: MAX_REPORT_VIDEO_BYTES,
           addRandomSuffix: true,
           tokenPayload: JSON.stringify({ reportId, userId: user.id, pathname }),
         };
       },
 
       onUploadCompleted: async ({ blob, tokenPayload }) => {
-        const { reportId } = JSON.parse(tokenPayload ?? "{}") as { reportId?: string };
-        if (!reportId) return;
+        const { reportId, userId } = JSON.parse(tokenPayload ?? "{}") as { reportId?: string; userId?: string };
+        if (!reportId || !userId) return;
         await db
           .update(reports)
           .set({
@@ -57,7 +59,8 @@ export async function POST(request: Request): Promise<NextResponse> {
             status: "uploaded",
             updatedAt: new Date(),
           })
-          .where(eq(reports.id, reportId));
+          .where(and(eq(reports.id, reportId), eq(reports.userId, userId), eq(reports.source, "web"),
+            eq(reports.status, "draft"), isNull(reports.videoUrl), isNull(reports.videoSizeBytes)));
       },
     });
 

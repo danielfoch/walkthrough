@@ -78,7 +78,7 @@ GROUND RULES
 7. what_to_do names the trade to call (roofer, licensed electrician, structural engineer, HVAC technician) and the urgency in ordinary words ("before closing", "within the first year", "next time you re-roof").
 8. cost_band only when the inspector gives a real signal about scale, or the item is unambiguous in cost. Otherwise null.
 9. If the inspector explicitly disclaims something ("I couldn't get into the crawlspace"), put it in scope_notes, not in findings.
-10. Order findings in the order they occur in the walkthrough. The report groups them by section for display.
+10. Order findings by timestamp_sec, earliest first. Multiple videos have been joined in the inspector's selected order, and all timestamps refer to that continuous walkthrough. The report displays this order; do not group findings by section or severity.
 
 TONE: calm, concrete, useful. This report is read by someone deciding whether to spend a large amount of money. Respect that.`;
 
