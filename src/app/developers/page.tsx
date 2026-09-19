@@ -10,6 +10,7 @@ export default function DevelopersPage() {
       <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">One video.<br />A report worth sharing.</h1>
       <p className="mt-6 max-w-xl text-lg leading-relaxed text-[var(--color-ink-soft)]">Let your agent do the inspection paperwork. Keep video processing in your AI workspace, then bring the finished result to Walkthrough.</p>
       <div className="mt-8 flex flex-wrap gap-4"><Link href="/dashboard/connections" className="rounded-lg bg-[var(--color-ink)] px-5 py-3 text-sm font-medium text-white">Connect your AI</Link><a href="/harness/walkthrough-harness.zip" className="rounded-lg border border-[var(--color-rule)] px-5 py-3 text-sm" download>Get the processing skill</a></div>
+      <p className="mt-5 text-sm text-[var(--color-ink-soft)]"><Link href="/developers/example" className="underline">View a synthetic example report</Link> — see the finished layout and locally prepared PDF without signing in.</p>
     </section>
     <ol className="grid gap-8 border-y border-[var(--color-rule)] py-10 md:grid-cols-3">
       {[
