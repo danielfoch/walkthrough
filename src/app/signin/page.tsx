@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/lib/auth";
+import { safeReturnPath } from "@/lib/return-path";
 
 export const metadata = { title: "Sign in" };
 
@@ -11,7 +12,7 @@ export default async function SignInPage({
 }) {
   const { error, next } = await searchParams;
   // Only same-site paths may be used as a return destination.
-  const redirectTo = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  const redirectTo = safeReturnPath(next);
   const session = await auth();
   if (session?.user) redirect(redirectTo);
 

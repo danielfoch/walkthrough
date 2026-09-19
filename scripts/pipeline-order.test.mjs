@@ -171,4 +171,18 @@ test("adding fractional durations cannot select the preceding video at an exact 
   assert.deepEqual(requestedFrames, [{ url: "https://video.test/c.mp4", timestampSec: 0 }]);
 });
 
+test("harness inspections never enter hosted processing even if a stale job sets a pipeline state", async () => {
+  for (const status of ["queued", "transcribing", "analyzing", "capturing"]) {
+    await reset(status, "harness");
+    const result = await pipeline.advance("report");
+    assert.equal(result.done, true);
+    assert.equal(result.status, status);
+    assert.deepEqual(requestedAudio, []);
+    assert.deepEqual(requestedFrames, []);
+    assert.deepEqual(transcribed, []);
+    assert.deepEqual(await db.select().from(findings), []);
+    assert.equal(blobs.size, 0);
+  }
+});
+
 test.after(() => client.close());

@@ -26,10 +26,13 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
   const [report] = await db.select().from(reports).where(eq(reports.id, id));
   if (!report || !user || report.userId !== user.id) notFound();
 
-  const copy = STATUS_COPY[report.status] ?? { label: report.status, detail: "", pct: 0 };
+  const imported = report.source === "harness";
+  const copy = imported && report.status === "draft"
+    ? { label: "Receiving your report", detail: "Your connected AI is preparing and uploading the inspection result. Continue in that workspace to finish.", pct: 0 }
+    : STATUS_COPY[report.status] ?? { label: report.status, detail: "", pct: 0 };
   const inFlight = IN_FLIGHT.has(report.status);
   const editable = report.status === "review" || report.status === "ready";
-  const beforeProcessing = ["draft", "uploaded", "awaiting_payment"].includes(report.status);
+  const beforeProcessing = !imported && ["draft", "uploaded", "awaiting_payment"].includes(report.status);
   const progress = beforeProcessing ? (report.videoUrl ? 100 : 0) : copy.pct;
   const progressLabel = beforeProcessing ? "Video upload" : "Report progress";
 
@@ -70,6 +73,8 @@ export default async function ReportDetail({ params }: { params: Promise<{ id: s
           </Link>
         )}
       </div>
+
+      {imported && <p className="mt-5 rounded-lg bg-[var(--color-paper)] px-4 py-3 text-sm text-[var(--color-ink-soft)]">Prepared in your connected AI workspace. Source video stays there. Any uploaded PDF is a snapshot of the submitted report; website edits do not regenerate it.</p>}
 
       {/* Not yet generated */}
       {!editable && (

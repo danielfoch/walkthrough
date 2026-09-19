@@ -15,6 +15,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!report || report.userId !== user.id) {
     return NextResponse.json({ error: "Report not found" }, { status: 404 });
   }
+  if (report.source === "harness") return NextResponse.json({ error: "Resume this report in your connected AI." }, { status: 409 });
   if (report.status !== "failed") {
     return NextResponse.json({ error: "This report is not in a failed state." }, { status: 400 });
   }

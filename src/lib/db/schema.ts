@@ -7,6 +7,7 @@ import {
   bigint,
   primaryKey,
   index,
+  uniqueIndex,
   real,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
@@ -121,7 +122,7 @@ export const reports = pgTable(
     inspectionDate: timestamp("inspection_date", { mode: "date" }),
 
     /** Where the video came from: a browser upload or the phone app's guided walkthrough. */
-    source: text("source").$type<"web" | "app">().notNull().default("web"),
+    source: text("source").$type<"web" | "app" | "harness">().notNull().default("web"),
     status: text("status").$type<ReportStatus>().notNull().default("draft"),
     statusMessage: text("status_message"),
     error: text("error"),
@@ -257,7 +258,7 @@ export const media = pgTable(
     /** Where in the source walkthrough this came from. */
     timestampSec: real("timestamp_sec"),
     caption: text("caption"),
-    source: text("source").$type<"frame" | "upload">().notNull().default("frame"),
+    source: text("source").$type<"frame" | "upload" | "harness">().notNull().default("frame"),
 
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -471,3 +472,95 @@ export type Report = typeof reports.$inferSelect;
 export type Finding = typeof findings.$inferSelect;
 export type MediaItem = typeof media.$inferSelect;
 export type User = typeof users.$inferSelect;
+
+/* Harness imports: derived artifacts only; never enter the hosted pipeline. */
+export const oauthClients = pgTable("oauth_client", {
+  clientId: text("client_id").primaryKey(),
+  clientName: text("client_name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const oauthConnections = pgTable("oauth_connection", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull().references(() => oauthClients.clientId, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  scope: text("scope").notNull(),
+  resource: text("resource").notNull(),
+  termsVersion: text("terms_version").notNull(),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, t => [index("oauth_connection_user_idx").on(t.userId), index("oauth_connection_client_idx").on(t.clientId)]);
+
+export const oauthCodes = pgTable("oauth_code", {
+  codeHash: text("code_hash").primaryKey(),
+  connectionId: text("connection_id").notNull().references(() => oauthConnections.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+}, t => [index("oauth_code_connection_idx").on(t.connectionId)]);
+
+export const oauthRegistrationUsage = pgTable("oauth_registration_usage", {
+  bucket: text("bucket").notNull(),
+  day: text("day").notNull(),
+  count: integer("count").notNull(),
+}, t => [primaryKey({ columns: [t.bucket, t.day] })]);
+
+export const harnessKeys = pgTable("harness_key", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  oauthConnectionId: text("oauth_connection_id").references(() => oauthConnections.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  termsVersion: text("terms_version").notNull(),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  revokedAt: timestamp("revoked_at"),
+  lastUsedAt: timestamp("last_used_at"),
+}, t => [index("harness_key_user_idx").on(t.userId), index("harness_key_oauth_connection_idx").on(t.oauthConnectionId)]);
+
+export const oauthRefreshTokens = pgTable("oauth_refresh_token", {
+  tokenHash: text("token_hash").primaryKey(),
+  connectionId: text("connection_id").notNull().references(() => oauthConnections.id, { onDelete: "cascade" }),
+  accessKeyId: text("access_key_id").notNull().references(() => harnessKeys.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+}, t => [index("oauth_refresh_connection_idx").on(t.connectionId)]);
+
+export const harnessInspections = pgTable("harness_inspection", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  keyId: text("key_id").notNull(),
+  reportId: text("report_id").notNull().unique().references(() => reports.id, { onDelete: "cascade" }),
+  idempotencyKey: text("idempotency_key").notNull(),
+  requestHash: text("request_hash").notNull(),
+  resultHash: text("result_hash"),
+  harness: jsonb("harness").$type<{ name: string; model?: string; version?: string; sourceSha256: string; durationSec: number }>().notNull(),
+  processing: jsonb("processing").$type<{ transcription: "harness"; analysis: "harness"; screenshots: "harness"; rendering: "harness" }>(),
+  renderedArtifactId: text("rendered_artifact_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, t => [uniqueIndex("harness_inspection_idempotency_idx").on(t.userId, t.idempotencyKey)]);
+
+export const harnessArtifacts = pgTable("harness_artifact", {
+  id: text("id").primaryKey(),
+  inspectionId: text("inspection_id").notNull().references(() => harnessInspections.id, { onDelete: "cascade" }),
+  reportId: text("report_id").notNull().references(() => reports.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  kind: text("kind").$type<"image" | "pdf">().notNull(),
+  contentType: text("content_type").notNull(),
+  byteLength: integer("byte_length").notNull(),
+  sha256: text("sha256").notNull(),
+  pathname: text("pathname").notNull(),
+  uploadedAt: timestamp("uploaded_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, t => [uniqueIndex("harness_artifact_key_idx").on(t.inspectionId, t.key), index("harness_artifact_report_idx").on(t.reportId)]);
+
+export const harnessUsage = pgTable("harness_usage", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  day: text("day").notNull(),
+  count: integer("count").notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.day] })]);

@@ -243,7 +243,15 @@ export async function publishReport(reportId: string): Promise<ActionResult> {
   if (!guard.ok) return { ok: false, error: guard.error };
 
   try {
-    await publishInPipeline(reportId);
+    if (guard.report.source === "harness") {
+      const { harnessInspections } = await import("@/lib/db/schema");
+      const { publishInspection } = await import("@/lib/harness/service");
+      const [imported] = await db.select({ id: harnessInspections.id }).from(harnessInspections).where(eq(harnessInspections.reportId, reportId));
+      if (!imported || !guard.report.termsVersion || !guard.report.termsAcceptedAt) return { ok: false, error: "This imported report is missing its intake record." };
+      await publishInspection({ userId: guard.report.userId, keyId: "dashboard", termsVersion: guard.report.termsVersion, termsAcceptedAt: guard.report.termsAcceptedAt }, imported.id, { approved: true });
+    } else {
+      await publishInPipeline(reportId);
+    }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not publish." };
   }

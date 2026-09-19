@@ -39,6 +39,7 @@ async function startCheckout(id: string) {
   if (!report) {
     return NextResponse.json({ error: "Report not found" }, { status: 404 });
   }
+  if (report.source === "harness") return NextResponse.json({ error: "This report is processed by your connected AI." }, { status: 409 });
   if (!report.videoUrl) {
     return NextResponse.json(
       { error: "The video upload has not been confirmed yet. Try continuing again in a moment." },
