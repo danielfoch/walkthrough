@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
-import { db, reports, findings, media, users } from "@/lib/db";
+import { db, reports, findings, media, users, harnessInspections } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ReportView } from "@/components/report/ReportView";
 
@@ -24,6 +24,8 @@ export default async function PreviewPage({ params }: { params: Promise<{ id: st
     db.select().from(findings).where(eq(findings.reportId, report.id)).orderBy(asc(findings.orderIndex)),
     db.select().from(media).where(eq(media.reportId, report.id)).orderBy(asc(media.orderIndex)),
   ]);
+  const [imported] = report.source === "harness"
+    ? await db.select({ renderedArtifactId: harnessInspections.renderedArtifactId }).from(harnessInspections).where(eq(harnessInspections.reportId, report.id)) : [];
 
   return (
     <>
@@ -41,6 +43,7 @@ export default async function PreviewPage({ params }: { params: Promise<{ id: st
         inspector={inspectorRows[0] ?? null}
         findingRows={findingRows}
         mediaRows={mediaRows}
+        renderedPdfUrl={imported?.renderedArtifactId ? `/r/${report.slug}/assets/${imported.renderedArtifactId}` : null}
       />
     </>
   );

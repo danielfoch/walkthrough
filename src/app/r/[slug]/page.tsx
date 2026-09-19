@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { db, reports, findings, media, users } from "@/lib/db";
+import { db, reports, findings, media, users, harnessInspections } from "@/lib/db";
 import { hasAccess } from "@/lib/report-access";
 import { formatAddress } from "@/lib/domain";
 import { PasswordGate } from "./PasswordGate";
@@ -44,12 +44,16 @@ export default async function ReportPage({ params }: { params: Promise<{ slug: s
     db.select().from(media).where(eq(media.reportId, report.id)).orderBy(asc(media.orderIndex)),
   ]);
 
+  const [imported] = report.source === "harness"
+    ? await db.select({ renderedArtifactId: harnessInspections.renderedArtifactId }).from(harnessInspections).where(eq(harnessInspections.reportId, report.id)) : [];
+
   return (
     <ReportView
       report={report}
       inspector={inspectorRows[0] ?? null}
       findingRows={findingRows}
       mediaRows={mediaRows}
+      renderedPdfUrl={imported?.renderedArtifactId ? `/r/${slug}/assets/${imported.renderedArtifactId}` : null}
     />
   );
 }

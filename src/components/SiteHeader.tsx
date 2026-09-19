@@ -4,6 +4,7 @@ const LINKS = [
   { href: "/checklist", label: "Checklist" },
   { href: "/learn", label: "Training" },
   { href: "/guides", label: "Guides" },
+  { href: "/developers", label: "Connect AI" },
 ];
 
 /** Header for the free, public pages: checklist, training, guides, certificates. */

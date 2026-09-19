@@ -60,6 +60,10 @@ export async function advance(reportId: string): Promise<StepResult> {
   const [report] = await db.select().from(reports).where(eq(reports.id, reportId));
   if (!report) throw new Error(`Report ${reportId} not found`);
 
+  // Imported inspections are already processed in the caller's harness. Even a
+  // stale job or manually changed status must never run paid media/AI jobs.
+  if (report.source === "harness") return { done: true, status: report.status, note: "Processed in the connected harness." };
+
   switch (report.status) {
     case "queued":
       return startTranscription(report);

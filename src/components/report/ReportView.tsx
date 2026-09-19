@@ -10,13 +10,14 @@ export type ReportViewProps = {
   inspector: Pick<User, "name" | "email" | "companyName" | "phone" | "licenseNumber"> | null;
   findingRows: Finding[];
   mediaRows: MediaItem[];
+  renderedPdfUrl?: string | null;
 };
 
 /**
  * The whole client-facing document. Kept free of data access so the design can
  * be exercised from fixtures as well as from a real report.
  */
-export function ReportView({ report, inspector, findingRows, mediaRows }: ReportViewProps) {
+export function ReportView({ report, inspector, findingRows, mediaRows, renderedPdfUrl }: ReportViewProps) {
   const address = formatAddress(report);
   const counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0])) as Record<Severity, number>;
   for (const f of findingRows) counts[f.severity] = (counts[f.severity] ?? 0) + 1;
@@ -44,6 +45,7 @@ export function ReportView({ report, inspector, findingRows, mediaRows }: Report
               Inspected {formatInspectionDate(report.inspectionDate)} · {inspectorName}
             </p>
           </div>
+          {renderedPdfUrl && <a href={renderedPdfUrl} className="rounded-lg border border-[var(--color-rule)] px-3 py-2 text-xs font-medium">Download prepared PDF</a>}
           <PrintButton />
         </div>
       </header>
@@ -151,8 +153,7 @@ export function ReportView({ report, inspector, findingRows, mediaRows }: Report
                 </ul>
 
                 <p className="mt-5 border-t border-[var(--color-rule-soft)] pt-4 text-[12.5px] leading-relaxed text-[var(--color-ink-faint)]">
-                  Every finding below has a photo, a plain-English explanation of what it means, and a
-                  recommended next step.
+                  Findings include the available evidence, a plain-English explanation of what it means, and a recommended next step.
                 </p>
               </div>
 
@@ -230,8 +231,7 @@ export function ReportView({ report, inspector, findingRows, mediaRows }: Report
               <p className="text-[12.5px] leading-relaxed text-[var(--color-ink-faint)]">
                 This report reflects the conditions visible and accessible at the time of inspection. It is not a
                 warranty or a guarantee against future problems, and it does not cover concealed or inaccessible
-                areas. Photographs are stills taken from the inspection walkthrough recording and have been
-                adjusted for brightness and clarity only.
+                areas. {report.source === "harness" ? "The connected AI workspace prepared this report and its evidence. Walkthrough stores and displays the submitted result. Review the findings against the original recording." : "Photographs are stills taken from the inspection walkthrough recording and have been adjusted for brightness and clarity only."}
               </p>
             </div>
             <div className="text-[12.5px] text-[var(--color-ink-faint)]">
